@@ -1,0 +1,1337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thunder Shader Viewer</title>
+<style>
+:root{
+  --bg:#0b0e10; --panel:#12171a; --panel2:#182024; --line:#263238; --text:#cfd8d6; --dim:#7d8b89;
+  --vfd:#5ff5c8; --vfdDim:#2a7f69; --warn:#ffb347; --err:#ff6b6b; --sel:#1d3a33;
+  --mono:ui-monospace,"Cascadia Mono",Consolas,"DejaVu Sans Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.35 system-ui,"Segoe UI",sans-serif;overflow:hidden}
+button,select,input{font:inherit;color:var(--text)}
+button{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:4px 9px;cursor:pointer}
+button:hover{border-color:var(--vfdDim);color:#fff}
+button.on{background:var(--sel);border-color:var(--vfd);color:var(--vfd)}
+select,input[type=number],input[type=text],input[type=search]{background:#0d1214;border:1px solid var(--line);border-radius:4px;padding:3px 5px}
+input[type=number]{width:72px}
+input[type=range]{accent-color:var(--vfd);width:100%}
+input[type=checkbox]{accent-color:var(--vfd)}
+#app{display:grid;grid-template-columns:290px 1fr 310px;height:100%}
+#app.noside{grid-template-columns:0 1fr 0}
+#app.noside #side,#app.noside #panel{display:none}
+#side,#panel{background:var(--panel);border-color:var(--line);border-style:solid;overflow:hidden;display:flex;flex-direction:column;min-height:0}
+#side{border-width:0 1px 0 0}
+#panel{border-width:0 0 0 1px;overflow-y:auto;padding:8px 10px 20px}
+.brand{padding:9px 10px 7px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:8px}
+.brand b{font:700 15px/1 var(--mono);letter-spacing:.06em;color:var(--vfd);text-shadow:0 0 8px #5ff5c855;transform:skewX(-8deg);display:inline-block}
+.brand span{color:var(--dim);font-size:11px}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.pad{padding:8px 10px}
+#search{width:100%}
+#tree{flex:1;overflow-y:auto;padding:2px 0 8px;min-height:0}
+.grp{padding:4px 10px 2px;color:var(--vfd);font:600 11px var(--mono);letter-spacing:.05em;text-transform:uppercase;cursor:pointer;user-select:none;position:sticky;top:0;background:var(--panel);border-bottom:1px solid #1b2327}
+.grp i{color:var(--dim);font-style:normal;float:right}
+.item{padding:2px 10px 2px 18px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#b8c4c2}
+.item:hover{background:#172126}
+.item.sel{background:var(--sel);color:#fff;box-shadow:inset 3px 0 var(--vfd)}
+.item.mod{color:#5d6a68;font-style:italic}
+.item small{color:var(--dim);font-family:var(--mono);margin-right:5px}
+#thumb{border-top:1px solid var(--line);padding:6px 10px 8px;min-height:40px}
+#thumb img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:3px;display:block;background:#000}
+#thumb div{color:var(--dim);font-size:11px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#stageWrap{display:flex;flex-direction:column;min-width:0;min-height:0;position:relative}
+#stage{flex:1;position:relative;display:flex;align-items:center;justify-content:center;background:#050607;min-height:0;overflow:hidden}
+#stage canvas{display:block;background:#000;image-rendering:auto}
+#hud{position:absolute;left:8px;top:6px;font:11px var(--mono);color:var(--vfd);text-shadow:0 0 3px #000,0 0 6px #000;pointer-events:none;white-space:pre}
+#busy{position:absolute;right:10px;top:8px;font:11px var(--mono);color:var(--warn);text-shadow:0 0 4px #000;display:none}
+#welcome{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;color:var(--dim);text-align:center;background:#050607e6}
+#welcome h2{color:var(--vfd);font:700 22px var(--mono);margin:0;transform:skewX(-8deg)}
+#drop{position:absolute;inset:0;border:3px dashed var(--vfd);background:#5ff5c812;display:none;align-items:center;justify-content:center;font:600 18px var(--mono);color:var(--vfd);z-index:9;pointer-events:none}
+#bar{display:flex;gap:6px;align-items:center;padding:5px 8px;border-top:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+#bar .t{font:12px var(--mono);color:var(--vfd);min-width:96px}
+#scrub{flex:1;min-width:60px}
+#editor{height:38%;min-height:120px;display:none;border-top:1px solid var(--line);background:#0a0d0e;flex-direction:column}
+#editor.show{display:flex}
+#edHead{display:flex;gap:6px;align-items:center;padding:4px 8px;border-bottom:1px solid var(--line);background:var(--panel)}
+#edHead .name{flex:1;color:var(--dim);font:11px var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#edBody{flex:1;display:flex;min-height:0;position:relative}
+#gutter{width:46px;overflow:hidden;text-align:right;padding:6px 6px 6px 0;color:#43504e;font:12px/17px var(--mono);white-space:pre;user-select:none;background:#0d1112}
+#gutter .bad{color:var(--err);background:#ff6b6b22}
+#code{flex:1;resize:none;border:0;outline:0;background:transparent;color:#d6e2df;font:12px/17px var(--mono);padding:6px 8px;white-space:pre;tab-size:4;overflow:auto}
+h3{font:600 11px var(--mono);color:var(--vfd);letter-spacing:.07em;text-transform:uppercase;margin:12px 0 6px;border-bottom:1px solid var(--line);padding-bottom:3px}
+h3:first-child{margin-top:2px}
+.ctl{margin:5px 0 8px}
+.ctl label.n{display:flex;justify-content:space-between;gap:6px;font-size:12px;color:#b9c6c3;margin-bottom:2px}
+.ctl label.n code{font:11px var(--mono);color:var(--dim)}
+.ctl .hint{color:var(--dim);font-size:11px;margin-top:1px}
+.ctl .vec{display:flex;gap:4px}
+.ctl .vec input{width:100%;min-width:0}
+.ctl select{width:100%}
+.sl{display:flex;gap:6px;align-items:center}
+.sl input[type=number]{width:70px;flex:none}
+#errors{font:11px/1.45 var(--mono);color:var(--err);white-space:pre-wrap;word-break:break-word;background:#1d1012;border:1px solid #4b2228;border-radius:4px;padding:6px;display:none;max-height:260px;overflow:auto}
+#errors a{color:#ffb3b3;cursor:pointer;text-decoration:underline}
+#info{font:11px/1.5 var(--mono);color:var(--dim);white-space:pre-wrap;word-break:break-word}
+#about{font:11px/1.45 var(--mono);color:#9fb0ad;white-space:pre-wrap;word-break:break-word;max-height:150px;overflow:auto}
+.kbd{font:11px/1.6 var(--mono);color:var(--dim)}
+.kbd b{color:var(--text);font-weight:600;display:inline-block;min-width:62px}
+a{color:var(--vfd)}
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="side">
+    <div class="brand"><b>THUNDER&nbsp;SHADER</b><span>viewer v2</span></div>
+    <div class="pad row">
+      <button id="bFolder" title="Open a folder (e.g. your glsl-studies clone). Live reload works.">Folder…</button>
+      <button id="bFiles" title="Open one or more shader files">Files…</button>
+      <button id="bReopen" title="Reopen the last folder" hidden>Last folder</button>
+    </div>
+    <div class="pad" style="padding-top:0"><input id="search" type="search" placeholder="Filter: name, folder, id (e.g. electronics/09)"></div>
+    <div id="tree"></div>
+    <div id="thumb"></div>
+  </aside>
+
+  <div id="stageWrap">
+    <div id="stage">
+      <canvas id="cv"></canvas>
+      <div id="hud"></div>
+      <div id="busy">compiling…</div>
+      <div id="welcome">
+        <h2>THUNDER SHADER</h2>
+        <div>Drop a .glsl file or a whole folder here,<br>or use <b>Folder…</b> / <b>Files…</b> on the left.</div>
+        <div style="font-size:11px">Reads glsl-studies (uTime / uLightMode …), Shadertoy (mainImage), GLSL&nbsp;ES&nbsp;1.00 / glslsandbox and #version&nbsp;330 files.</div>
+      </div>
+      <div id="drop">DROP SHADER FILES OR FOLDER</div>
+    </div>
+    <div id="bar">
+      <button id="bPlay" title="Space">❚❚</button>
+      <button id="bRestart" title="R: time to 0">⟲</button>
+      <span class="t" id="tLabel">0.000 s</span>
+      <input id="scrub" type="range" min="0" max="3" step="0.001" value="0">
+      <select id="speed" title="Playback speed">
+        <option value="0.25">¼×</option><option value="0.5">½×</option><option value="1" selected>1×</option><option value="2">2×</option>
+      </select>
+      <button id="bPrev" title="PgUp / [">◀</button><button id="bNext" title="PgDn / ]">▶</button>
+      <button id="bOrbit" title="G: mouse steers the camera (drag = orbit, right-drag = pan, wheel = zoom)">🎥 Orbit</button>
+      <button id="bHome" title="V or double-click: back to the shader's own default view">⌂ Default view</button>
+      <button id="bShot" title="S: save PNG">PNG</button>
+      <button id="bRec" title="Record WebM (one loop when looping)">● REC</button>
+      <button id="bEdit" title="E: source editor">Source</button>
+      <button id="bFull" title="F: fullscreen">⛶</button>
+      <button id="bSide" title="H: hide panels">☰</button>
+    </div>
+    <div id="editor">
+      <div id="edHead">
+        <span class="name" id="edName">—</span>
+        <button id="bApply" title="Ctrl+Enter">Compile</button>
+        <button id="bRevert" title="Reload the file from disk">Revert</button>
+        <button id="bSave" title="Ctrl+S: write back to the file (asks permission) or download">Save</button>
+      </div>
+      <div id="edBody"><div id="gutter"></div><textarea id="code" spellcheck="false" wrap="off"></textarea></div>
+    </div>
+  </div>
+
+  <aside id="panel">
+    <h3>Shader</h3>
+    <div id="info">—</div>
+    <div id="errors"></div>
+    <div id="about"></div>
+    <h3>Controls <button id="bResetU" style="float:right;padding:0 6px;font-size:11px" title="Reset this shader's controls">reset</button></h3>
+    <div id="ctls"></div>
+    <h3>Camera</h3>
+    <div class="ctl">
+      <div id="camStatus" class="hint" style="white-space:pre-wrap;font-family:var(--mono)">—</div>
+      <div class="row" style="margin-top:6px">
+        <button id="bHome2" title="V or double-click the picture">⌂ Default view</button>
+        <label class="hint">Up <select id="camUp" title="World up axis for orbiting">
+          <option value="auto">auto</option><option value="+Y">+Y</option><option value="+Z">+Z</option><option value="+X">+X</option><option value="-Y">−Y</option><option value="-Z">−Z</option>
+        </select></label>
+      </div>
+      <div class="hint" style="margin-top:4px">Drag = orbit · right-drag / Shift-drag = pan · wheel = zoom. Far-off angles can show where the shader's "film set" ends.</div>
+    </div>
+    <h3>Time</h3>
+    <div class="ctl"><label class="n">Loop</label>
+      <select id="loopMode">
+        <option value="auto">Auto (3 s for glsl-studies)</option>
+        <option value="0">Off — free running</option>
+        <option value="3">3 s</option><option value="5">5 s</option><option value="10">10 s</option><option value="30">30 s</option>
+      </select></div>
+    <h3>Render</h3>
+    <div class="ctl"><label class="n">Frame</label>
+      <select id="aspect">
+        <option value="fill">Fill window</option><option value="4:3" selected>4:3 (glsl-studies)</option>
+        <option value="16:9">16:9</option><option value="1:1">1:1</option><option value="9:16">9:16 (phone)</option>
+      </select></div>
+    <div class="ctl"><label class="n">Resolution scale <code id="scaleV">1.00</code></label>
+      <div class="sl"><input id="scale" type="range" min="0.2" max="2" step="0.05" value="1"></div>
+      <label class="hint"><input id="autoRes" type="checkbox" checked> auto: drop resolution when slower than ~22 fps</label></div>
+    <div class="ctl"><label class="n">Texture channels</label>
+      <div class="hint">Unbound sampler2D inputs get a noise texture. Load an image per channel:</div>
+      <div class="row" id="chanRow" style="margin-top:4px"></div></div>
+    <h3>Keys</h3>
+    <div class="kbd">
+      <b>Drag</b>orbit camera<br><b>R-drag</b>pan (or Shift+drag)<br><b>Wheel</b>zoom<br><b>V / dbl-click</b>default view<br><b>G</b>orbit on / off<br>
+      <b>Space</b>play / pause<br><b>← →</b>step 1/60 s (paused)<br><b>R</b>time to 0<br>
+      <b>PgUp/PgDn</b>previous / next shader<br><b>[ ]</b>same<br><b>L</b>cycle light mode<br><b>C</b>cycle camera<br>
+      <b>O</b>animate uOpen 0↔1<br><b>S</b>save PNG<br><b>E</b>source editor<br><b>F</b>fullscreen<br><b>H</b>hide panels<br>
+      <b>Ctrl+Enter</b>compile editor
+    </div>
+  </aside>
+</div>
+<input id="fileIn" type="file" multiple accept=".glsl,.frag,.fs,.fsh,.glslf,.txt" hidden>
+<input id="dirIn" type="file" webkitdirectory multiple hidden>
+<input id="imgIn" type="file" accept="image/*" hidden>
+
+<script>
+"use strict";
+const DEMO = {name:"electronics/lib/09_vfd_vacuum_fluorescent_segments.glsl", source:"#version 300 es\n// VFD | Schlick reflectance, Beer-Lambert transmission.\n// Inigo Quilez distance formulas and tetrahedral normals, Narkowicz ACES.\n// https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-electronics-lib-09-vfd-vacuum-fluorescent-segments\nprecision highp float;\nprecision highp int;\n\nuniform vec2 uResolution;\nuniform float uTime;\nuniform float uOpen;\nuniform int uLightMode;\nuniform int uCamMode;\n\nout vec4 fragColor;\n\nconst float PI = 3.14159265359;\n\n// VFD envelope geometry constants (in local VFD coordinates)\nconst vec3  ENV_HALF   = vec3(1.28, 0.46, 0.102);\n\nconst float PIN_Y_BOT=-.78, PIN_RAD=.011;\nfloat px,phase;\nfloat inside(float d){return 1.-smoothstep(-px,px,d);}\nfloat sq(float x){return x*x;}\nfloat hash21(vec2 p) {\n    p = fract(p * vec2(234.34, 435.345));\n    p += dot(p, p + 34.23);\n    return fract(p.x * p.y);\n}\n\nfloat valueNoise(vec2 p) {\n    vec2 i = floor(p);\n    vec2 f = fract(p);\n    f = f * f * (3.0 - 2.0 * f);\n    float a = hash21(i);\n    float b = hash21(i + vec2(1.0, 0.0));\n    float c = hash21(i + vec2(0.0, 1.0));\n    float d = hash21(i + vec2(1.0, 1.0));\n    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);\n}\n\n// -----------------------------------------------------------------------------\n// SDF Primitives\n// -----------------------------------------------------------------------------\nfloat sdRoundBox(vec3 p, vec3 b, float r) {\n    vec3 q = abs(p) - b + r;\n    return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - r;\n}\n\nfloat sdBox2D(vec2 p, vec2 b) {\n    vec2 d = abs(p) - b;\n    return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);\n}\n\nfloat sdCapsule(vec3 p, vec3 a, vec3 b, float r) {\n    vec3 pa = p - a, ba = b - a;\n    float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);\n    return length(pa - ba * h) - r;\n}\n\nfloat sdTaperedCapsule(vec3 p, vec3 a, vec3 b, float r1, float r2) {\n    vec3 pa = p - a, ba = b - a;\n    float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);\n    return length(pa - ba * h) - mix(r1, r2, h);\n}\n\n// -----------------------------------------------------------------------------\n// Hero SDF (VFD Glass Envelope, Frit Seal, Exhaust Pip, Metallic Solder Pins)\n// -----------------------------------------------------------------------------\nvec2 mapHeroMat(vec3 p) {\n    vec3 q = p;\n\n    // 1. Flat glass envelope with subtle fused-glass perimeter seam\n    float dGlass = sdRoundBox(q, ENV_HALF, 0.013);\n    // Subtle perimeter seal flange around the midplane (z = 0)\n    float dFlange = sdRoundBox(q, vec3(ENV_HALF.x + 0.012, ENV_HALF.y + 0.012, 0.024), 0.010);\n    dGlass = min(dGlass, dFlange);\n\n    // Glass vacuum exhaust pip protruding from the right edge (+x)\n    float dPip = sdTaperedCapsule(\n        q,\n        vec3(ENV_HALF.x - 0.02, 0.02, -0.01),\n        vec3(ENV_HALF.x + 0.14, 0.02, -0.01),\n        0.042, 0.016\n    );\n    dGlass = min(dGlass, dPip);\n\n    vec2 res = vec2(dGlass, 1.0); // mat 1 = glass envelope\n\n    // 2. Dark ceramic frit seal strip along bottom edge where pins emerge\n    float dFrit = sdRoundBox(\n        q - vec3(0.0, -ENV_HALF.y - 0.018, 0.0),\n        vec3(1.16, 0.026, 0.036),\n        0.008\n    );\n    if (dFrit < res.x) res = vec2(dFrit, 3.0); // mat 3 = dark ceramic frit\n\n    // 3. Row of 17 metallic solder-pin legs along bottom edge\n    const float pinPitch = 0.138;\n    float pinIdx = clamp(round(q.x / pinPitch), -8.0, 8.0);\n    vec3 qp = q;\n    qp.x -= pinIdx * pinPitch;\n\n    // Upper pin shoulder emerging from frit seal\n    float dPinShoulder = sdRoundBox(\n        qp - vec3(0.0, -ENV_HALF.y - 0.048, 0.0),\n        vec3(0.021, 0.036, 0.015),\n        0.005\n    );\n    // Main vertical solder-pin leg tapering slightly toward tip\n    float pinMidY = 0.5 * (-ENV_HALF.y - 0.06 + PIN_Y_BOT);\n    float pinHalfH = 0.5 * ((-ENV_HALF.y - 0.06) - PIN_Y_BOT);\n    float dPinBody = sdRoundBox(\n        qp - vec3(0.0, pinMidY, 0.0),\n        vec3(0.011, pinHalfH, 0.011),\n        0.004\n    );\n    // Rounded foot contact tip right at PIN_Y_BOT\n    float dPinTip = sdCapsule(\n        qp,\n        vec3(0.0, PIN_Y_BOT + 0.02, 0.0),\n        vec3(0.0, PIN_Y_BOT, 0.0),\n        PIN_RAD\n    );\n    float dPins = min(min(dPinShoulder, dPinBody), dPinTip);\n\n    if (dPins < res.x) res = vec2(dPins, 2.0); // mat 2 = tinned metallic solder pins\n\n    return res;\n}\n\nfloat mapHero(vec3 p) {\n    return mapHeroMat(p).x;\n}\n\nfloat mapScene(vec3 p) {\n    return min(p.z+.102, mapHero(p));\n}\n\n// Unit-weight tetrahedral normal (QA rule 1)\nvec3 calcNormalHero(vec3 p) {\n    const float h = 0.0008;\n    const vec2 k = vec2(1.0, -1.0);\n    return normalize(\n        k.xyy * mapHero(p + k.xyy * h) +\n        k.yyx * mapHero(p + k.yyx * h) +\n        k.yxy * mapHero(p + k.yxy * h) +\n        k.xxx * mapHero(p + k.xxx * h)\n    );\n}\n\n// Clean hero-only soft shadow (QA rule 3: no ph, tMin=0.025, step max(h,0.015))\nfloat calcSoftShadow(vec3 ro, vec3 rd, float tMax, float k) {\n    float res = 1.0;\n    float t = 0.025;\n    for (int i = 0; i < 52; i++) {\n        float h = mapHero(ro + rd * t);\n        res = min(res, k * h / t);\n        t += max(h, 0.015);\n        if (res < 0.004 || t > tMax) break;\n    }\n    return clamp(res, 0.0, 1.0);\n}\n\nfloat calcAO(vec3 p, vec3 n) {\n    float occ = 0.0;\n    float sca = 1.0;\n    for (int i = 1; i <= 5; i++) {\n        float h = 0.02 + 0.045 * float(i);\n        float d = mapScene(p + h * n);\n        occ += (h - d) * sca;\n        sca *= 0.68;\n    }\n    return clamp(1.0 - 2.4 * occ, 0.15, 1.0);\n}\n\n// -----------------------------------------------------------------------------\nfloat sdHexSeg(vec2 p, float halfLen, float halfThick) {\n    p = abs(p);\n    // Straight section + 45-degree mitered tip\n    float dRect = max(p.y - halfThick, p.x - halfLen);\n    float dMiter = (p.x - (halfLen - halfThick) + p.y) * 0.70710678 - halfThick * 0.70710678;\n    return max(dRect, dMiter);\n}\n\n// Returns bitmask for 7 segments: bit 0=top(a), 1=TR(b), 2=BR(c), 3=bot(d), 4=BL(e), 5=TL(f), 6=mid(g)\nint digitMask(int d) {\n    if (d == 0) return 0x3F; // 0111111\n    if (d == 1) return 0x06; // 0000110\n    if (d == 2) return 0x5B; // 1011011\n    if (d == 3) return 0x4F; // 1001111\n    if (d == 4) return 0x66; // 1100110\n    if (d == 5) return 0x6D; // 1101101\n    if (d == 6) return 0x7D; // 1111101\n    if (d == 7) return 0x07; // 0000111\n    if (d == 8) return 0x7F; // 1111111\n    return 0x6F;             // 1101111 (9)\n}\n\nvec3 acesToneMap(vec3 x) {\n    x = max(x, vec3(0.0));\n    const float a = 2.51;\n    const float b = 0.03;\n    const float c = 2.43;\n    const float d = 0.59;\n    const float e = 0.14;\n    vec3 mapped = clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);\n    // Gentle linear range guard so 0% clips to 255 and 0% crushes to 0\n    return 0.0045 + mapped * 0.945;\n}\n\n// -----------------------------------------------------------------------------\n// Four accumulators: printed pad, driven area, short and wide scatter.\nvec4 pad(float d,float drive){\n    float a=inside(d);\n    return vec4(a,drive*vec3(a,exp(-max(d,0.)*98.),exp(-max(d,0.)*22.)));\n}\nvec4 digit(vec2 p,int a,int b,float state){\n    p.x-=.085*p.y;\n    vec4 ink=vec4(0);\n    for(int i=0;i<7;++i){\n        float drive=mix(float((a>>i)&1),float((b>>i)&1),state);\n        bool h=i==0||i==3||i==6;\n        float y=i==0?.194:(i==3?-.194:0.);\n        vec2 uv=h?p-vec2(0,y):p.yx-vec2(i==1||i==5?.097:-.097,i<3?.096:-.096);\n        float d=sdHexSeg(uv,h?.090:.091,.022);\n        vec4 v=pad(d,drive);\n        ink.xy=max(ink.xy,v.xy);\n        ink.zw+=v.zw;\n    }\n    return ink;\n}\n// Two correlated detector outputs. Integer harmonics share a three-second period.\nfloat level(float side){\n    float a=phase-.29*side;\n    float signal=4.85+1.65*sin(2.*a+2.4)+1.45*sin(5.*a+1.5)\n                 +.94*sin(7.*a+.7+side)+.86*cos(3.*a+side*2.);\n    return clamp(signal+2.35*uOpen,1.,9.);\n}\nvec3 phosphor(vec4 m,vec3 pigment,float powder){\n    float gain=uLightMode==1?.065:1.;\n    return pigment*gain*(m.y*powder+.092*m.z+.023*m.w);\n}\nvec3 chamber(vec3 q,vec3 rd){\n    // Parallel wall: ray resumes its incident direction after the cover.\n    vec3 r=refract(rd,vec3(0,0,1),1./1.52);\n    vec2 cover=q.xy+r.xy*(-.027/r.z);\n    vec2 slope=rd.xy/rd.z;\n    vec2 p=cover-.099*slope, g=cover-.051*slope, w=cover-.019*slope;\n    float state=smoothstep(.32,.68,uOpen);\n    float grain=valueNoise(p*397.);\n    float light=uLightMode==1?2.:(uLightMode==3?.57:1.);\n    vec3 c=vec3(.009,.013,.019)*(.8+.35*grain)*light;\n    float pin=clamp(round(p.x/.138),-8.,8.);\n    vec2 lead=p-vec2(pin*.138,-.337);\n    float lug=sdBox2D(lead+vec2(0,.016),vec2(.015,.025));\n    lead.x+=sign(pin)*.022*smoothstep(.012,.043,lead.y);\n    float trace=min(lug,sdBox2D(lead-vec2(0,.045),vec2(.004,.039)));\n    c+=vec3(.13,.104,.073)*inside(trace)*(.45+.55*grain)*light;\n    c+=vec3(.11)*inside(length(lead)-.008);\n    c+=vec3(.093,.087,.073)*inside(abs(length(lead-vec2(0,.084))-.006)-.003);\n    vec4 aqua=vec4(0),hot=vec4(0);\n    for(int i=0;i<4;i++){\n        float x=float(i)*.312-.89+step(1.5,float(i))*.094;\n        int a=i==0?1:i==1?2:i==2?4:8;\n        int b=i==0?0:i==1?9:i==2?3:5;\n        aqua+=digit(p-vec2(x,-.014),digitMask(a),digitMask(b),state);\n        if(i<3)aqua+=pad(sdBox2D(p-vec2(x,.261),vec2(.066,.010)),i==0?1.-state:i==1?state:0.);\n    }\n    vec2 dotUV=p-vec2(-.375,-.014);\n    dotUV.x-=dotUV.y*.105;\n    aqua+=pad(length(vec2(dotUV.x,abs(dotUV.y)-.081))-.022,.015+.985*smoothstep(-.4,.45,cos(3.*phase)));\n    for(int i=0;i<9;i++){\n        float y=float(i)*.051-.216;\n        for(int j=0;j<2;j++){\n            vec2 uv=p-vec2(.588+.264*float(j),y);\n            float drive=smoothstep(-.49,.49,level(float(j))-float(i)-.5);\n            vec4 m=pad(sdBox2D(uv,vec2(.091,.014))-.002,drive);\n            if(i>5)hot+=m;else aqua+=m;\n        }\n        aqua+=pad(sdBox2D(p-vec2(.72,y),vec2(i%3==0?.018:.009,.003)),.23);\n    }\n    // L and R channel legends, etched from the same phosphor.\n    vec2 l=p-vec2(.588,.259),b=p-vec2(.852,.259);\n    float letter=min(sdBox2D(l+vec2(.014,0),vec2(.004,.022)),sdBox2D(l+vec2(0,.018),vec2(.018,.004)));\n    letter=min(letter,sdBox2D(b+vec2(.014,0),vec2(.004,.022)));\n    letter=min(letter,abs(sdBox2D(b-vec2(0,.009),vec2(.013,.010)))-.0038);\n    letter=min(letter,sdBox2D(vec2(b.x+.68*b.y-.003,b.y+.011),vec2(.004,.011)));\n    aqua+=pad(letter,.65);\n    float powder=.7+.56*grain;\n    c=mix(c,vec3(.054,.073,.075)*light*powder,clamp(aqua.x+hot.x,0.,1.));\n    vec3 emission=phosphor(aqua,vec3(.102,2.38,1.54),powder)+phosphor(hot,vec3(2.6,.39,.04),powder);\n    c+=emission;\n    // Fine etched control mesh with individual welded frames.\n    float gate=sdBox2D(g,vec2(1.058,.305));\n    float rail=min(abs(gate),min(abs(g.x-.38),min(abs(g.x+.734),min(abs(g.x+.015),abs(abs(g.x+.375)-.048)))));\n    float metal=.035+.105*sq(sin(4.*g.x+g.y))+.055*grain;\n    vec2 mesh=g/.013;\n    vec2 period=vec2(1,1.73205);\n    vec2 v=mod(mesh,period)-.5*period,t=mod(mesh+.5*period,period)-.5*period;\n    v=abs(dot(v,v)<dot(t,t)?v:t);\n    float d=.5-max(v.x,dot(v,vec2(.5,.866025)));\n    float wire=inside(d*.013-.00049)*min(1.,.00078/px);\n    c=mix(c,vec3(metal*.35)*light,wire*inside(gate)*.76);\n    c=mix(c,vec3(.87,.96,1.)*metal*light,inside(rail-.0034)*inside(gate-.004)*.82);\n    // Tensioned cathodes and folded end clamps.\n    float row=clamp(round(w.y/.121),-2.,2.);\n    vec2 end=vec2(abs(w.x)-1.102,w.y-row*.121);\n    float tab=sdBox2D(end,vec2(.035,.015));\n    float anchor=sdBox2D(vec2(end.x-.03,w.y),vec2(.012,.287));\n    c=mix(c,vec3(.28,.22,.153)*(.22+.63*exp(-sq((abs(end.y)-.011)*311.))+.33*exp(-sq((end.x-.034)*211.))+.13*grain),inside(min(tab,anchor)));\n    c=mix(c,vec3(.045,.029,.024),inside(max(abs(end.y)-.0008,end.x))*min(1.,.0011/px));\n    c+=vec3(.31,.26,.2)*inside(length(end)-.007);\n    c+=emission*.045;\n    float border=sdBox2D(cover,vec2(1.174,.375))-.017;\n    vec3 seal=vec3(.017,.021,.025)*(.58+.76*valueNoise(cover*165.));\n    seal+=vec3(.055,.084,.081)*exp(-abs(border-.026)*270.);\n    seal+=vec3(.023,.039,.036)*smoothstep(.032,.061,border);\n    // A second reflected image appears inside the front wall at the seal.\n    float edge=sdBox2D(q.xy,vec2(1.201,.405))-.021;\n    seal+=vec3(.094,.124,.116)*exp(-abs(edge)*370.);\n    seal+=vec3(.056,.067,.058)*exp(-abs(edge-.012)*580.);\n    c=mix(c,seal,inside(-border));\n    return c*exp(-vec3(.44,.25,.28)/abs(r.z));\n}\nvec3 studio(vec3 r,vec3 p){\n    vec3 c=vec3(.024,.031,.044);\n    float a=r.x+.34*p.x+.29*r.y+.13*p.y;\n    c+=vec3(.82,.93,1.1)*smoothstep(.59,.74,a)*smoothstep(.12,.44,r.z);\n    c+=vec3(.27,.34,.39)*exp(-sq((a-.53)/.009))*smoothstep(.15,.45,r.z);\n    c+=vec3(2.5,2.22,1.91)*smoothstep(.66,.76,-r.x-.22*r.y);\n    c+=vec3(2.1,2.39,2.7)*smoothstep(.68,.82,r.y+.25*r.x);\n    c+=vec3(1.4,1.24,.99)*exp(-sq((r.z-.09)*14.));\n    return c;\n}\nvec3 render(vec2 frag){\n    vec2 uv=(frag-.5*uResolution)/min(uResolution.y,uResolution.x*.75);\n    bool macro=uCamMode==1;\n    vec3 target=macro?vec3(.45,-.025,.0):vec3(.035,-.159,0);\n    vec3 ro=target+(macro?vec3(.58,-.85,1.95):vec3(-1.38,-2.64,4.68));\n    vec3 f=normalize(target-ro),x=normalize(cross(f,vec3(0,1,0))),y=cross(x,f);\n    uv=(macro?mat2(.998,-.063,.063,.998):mat2(.945,-.327,.327,.945))*uv;\n    vec3 rd=normalize(f*2.35+x*uv.x+y*uv.y);\n    float floorT=(-.102-ro.z)/rd.z;\n    float t=(.103-ro.z)/rd.z;\n    vec2 hit=vec2(0);\n    for(int i=0;i<96;i++){\n        hit=mapHeroMat(ro+t*rd);\n        if(hit.x<.00015||t>=floorT)break;\n        t+=hit.x;\n    }\n    vec3 key=normalize(uLightMode==2?vec3(.96,.15,.23):uLightMode==3?vec3(.16,1.,.39):vec3(-.68,.78,.94));\n    vec3 c;\n    px=t/(2.35*min(uResolution.y,uResolution.x*.75))*.64;\n    if(t>=floorT||hit.x>.00015){\n        vec3 p=ro+floorT*rd;\n        float shadow=calcSoftShadow(p+vec3(0,0,.003),key,1.8,7.);\n        float ao=1.-.85*exp(-max(0.,sdBox2D(p.xy,ENV_HALF.xy))*16.);\n        float grain=.75+.26*valueNoise(p.xy*361.)+.14*valueNoise(p.xy*72.)+.18*valueNoise(p.xy*7.);\n        c=vec3(.033,.046,.061)*grain*ao*(.24+shadow*.83)*exp(-.41*dot(p.xy,p.xy));\n        c+=vec3(.003,.004,.006);\n    }else{\n        vec3 p=ro+t*rd,n=calcNormalHero(p);\n        vec3 r=reflect(rd,n);\n        float fres=pow(clamp(1.+dot(n,rd),0.,1.),5.);\n        vec3 env=studio(r,p);\n        float light=max(0.,dot(n,key));\n        if(hit.y==1.){\n            vec3 side=vec3(.018,.046,.041)*(.28+light+.58*sq(cos(72.*p.z)));\n            side+=vec3(.048,.084,.073)*exp(-sq((abs(p.z)-.073)/.006));\n            if(p.x>1.28)side+=vec3(.06,.1,.09)*sq(sin(106.*p.y));\n            bool front=n.z>.94&&p.z>.098;\n            c=front?chamber(p,rd):side;\n            c=mix(c,env,(front?.043:.14)+.8*fres);\n            if(uLightMode==2)c+=vec3(.09,.07,.04)*exp(-sq((p.x-.24*p.y-1.)*6.));\n            if(uLightMode==3)c+=vec3(.12,.16,.21)*light*light+vec3(.04,.067,.088)*smoothstep(.17,.5,p.y);\n        }else if(hit.y==2.){\n            float brush=.75+.39*valueNoise(p.xy*vec2(514,46));\n            float shine=.5+.5*cos(26.*p.y+2.6*p.x);\n            c=vec3(.98,.92,.81)*brush*(env*.29+.014+.072*light+.58*shine*shine);\n            c*=smoothstep(.45,.59,-p.y)*.79+.21;\n        }else c=vec3(.032,.026,.024)*(.32+light)*(.65+.55*valueNoise(p.xz*182.))+env*.044;\n    }\n    if(uLightMode==1)c=vec3(dot(c,vec3(.299,.587,.114)));\n    return pow(acesToneMap(c),vec3(1./2.2));\n}\nvoid main(){\n    phase=2.*PI*fract(uTime/3.);\n    vec2 d=vec2(.23,.24);\n    fragColor=vec4(.5*(render(gl_FragCoord.xy+d)+render(gl_FragCoord.xy-d)),1.);\n}\n"};
+const $ = id => document.getElementById(id);
+const SHADER_EXT = /\.(glsl|frag|fs|fsh|glslf)$/i;
+const IMG_EXT = /\.(jpe?g|png|webp)$/i;
+
+/* ---------- persistent settings (light, per viewer) ---------- */
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem("tsv."+k); return v === null ? d : JSON.parse(v); }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem("tsv."+k, JSON.stringify(v)); }catch(e){} }
+};
+const idb = {
+  open(){ return new Promise((ok, no) => { const r = indexedDB.open("thunder-shader-viewer", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); },
+  async put(k, v){ try{ const db = await this.open(); db.transaction("kv","readwrite").objectStore("kv").put(v, k); }catch(e){} },
+  async get(k){ try{ const db = await this.open(); return await new Promise(ok => { const r = db.transaction("kv").objectStore("kv").get(k); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); }); }catch(e){ return null; } }
+};
+
+/* ---------- GL setup ---------- */
+const cv = $("cv");
+let gl, noiseTex, noise3D, blackCube, chanTex = [null,null,null,null], chanSize = [[256,256],[256,256],[256,256],[256,256]];
+let quad, parallelExt;
+const VS300 = `#version 300 es
+in vec2 aPos;
+void main(){ gl_Position = vec4(aPos, 0.0, 1.0); }`;
+const VS100 = `attribute vec2 aPos;
+uniform vec2 _tsvAspect;
+varying vec2 surfacePosition;
+void main(){ surfacePosition = aPos * _tsvAspect; gl_Position = vec4(aPos, 0.0, 1.0); }`;
+
+function initGL(){
+  gl = cv.getContext("webgl2", {antialias:false, alpha:false, depth:false, stencil:false, preserveDrawingBuffer:false, powerPreference:"high-performance"});
+  if (!gl){ fatal("This browser has no WebGL2."); return false; }
+  parallelExt = gl.getExtension("KHR_parallel_shader_compile");
+  quad = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+  // 256² RGBA noise (Shadertoy-like "noise" channel)
+  const n = new Uint8Array(256*256*4); for (let i = 0; i < n.length; i++) n[i] = (Math.random()*256)|0;
+  noiseTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, n);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+  const m = new Uint8Array(32*32*32*4); for (let i = 0; i < m.length; i++) m[i] = (Math.random()*256)|0;
+  noise3D = gl.createTexture(); gl.bindTexture(gl.TEXTURE_3D, noise3D);
+  gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, 32, 32, 32, 0, gl.RGBA, gl.UNSIGNED_BYTE, m);
+  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, p, gl.REPEAT);
+  blackCube = gl.createTexture(); gl.bindTexture(gl.TEXTURE_CUBE_MAP, blackCube);
+  for (let f = 0; f < 6; f++) gl.texImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X+f, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0,0,0,255]));
+  chanTex = [null,null,null,null];
+  return true;
+}
+cv.addEventListener("webglcontextlost", e => { e.preventDefault(); lost = true;
+  showErrors("The GPU dropped the WebGL context (the shader took too long, or the driver reset).\nRestoring at lower resolution…"); });
+cv.addEventListener("webglcontextrestored", () => { lost = false; initGL(); state.scale = Math.max(0.2, state.scale*0.5);
+  $("scale").value = state.scale; prog = null; pending = null; if (cur) compileSource(cur.source, cur.name); });
+let lost = false;
+
+/* ---------- source preparation: detect dialect, inject what's missing ---------- */
+// Comments blanked to spaces (same length) so positions found in 'code' are valid in the original text.
+function stripComments(s){ return s.replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g," ")).replace(/\/\/[^\n]*/g, m => " ".repeat(m.length)); }
+const ST_UNIFORMS = [
+  ["iResolution","uniform vec3 iResolution;"], ["iTime","uniform float iTime;"], ["iTimeDelta","uniform float iTimeDelta;"],
+  ["iFrameRate","uniform float iFrameRate;"], ["iFrame","uniform int iFrame;"], ["iMouse","uniform vec4 iMouse;"],
+  ["iDate","uniform vec4 iDate;"], ["iChannelTime","uniform float iChannelTime[4];"], ["iChannelResolution","uniform vec3 iChannelResolution[4];"],
+  ["iChannel0","uniform sampler2D iChannel0;"], ["iChannel1","uniform sampler2D iChannel1;"],
+  ["iChannel2","uniform sampler2D iChannel2;"], ["iChannel3","uniform sampler2D iChannel3;"]
+];
+
+/* ---------- camera hook: find "vec3 rd = normalize(... uv.x ... uv.y ...)" and the ray origin before it ---------- */
+const DIR_NAMES = ["rd","ray","rayDir","raydir","rdir","dir","d","r","v","viewDir","direction","rd0","view","camDir"];
+const ORIGIN_NAMES = ["ro","rayOrigin","origin","eye","cam","camPos","cameraPos","campos","o","ro0","pos","e","from","p0"];
+const SCREEN = "(?:uv|p|q|st|xy|pos|coord|fc|uv0|sp|scr|screen|ndc)";
+function statementEnd(code, i){
+  let depth = 0;
+  for (; i < code.length; i++) {
+    const c = code[i];
+    if (c === "(" || c === "[") depth++;
+    else if (c === ")" || c === "]") depth--;
+    else if (c === ";" && depth <= 0) return i;
+    else if (c === "{" || c === "}") return -1;
+  }
+  return -1;
+}
+function declaratorEnd(code, i){
+  let depth = 0;
+  for (; i < code.length; i++) {
+    const c = code[i];
+    if (c === "(" || c === "[") depth++;
+    else if (c === ")" || c === "]") depth--;
+    else if ((c === ";" || c === ",") && depth <= 0) return i;
+  }
+  return -1;
+}
+function funcStart(code, pos){
+  // nearest preceding function definition header "type name(...) {"
+  const re = /\b(?:void|float|vec[234]|mat[234]|int|bool|[A-Z]\w*)\s+(\w+)\s*\(([^;{}()]*(?:\([^)]*\)[^;{}()]*)*)\)\s*\{/g;
+  let m, best = null;
+  while ((m = re.exec(code)) && m.index < pos) best = m;
+  return best ? {start: best.index, params: best[2], body: best.index + best[0].length} : {start: 0, params: "", body: 0};
+}
+function visibleText(code, upto){
+  // declarations still in scope at 'upto': globals + every block still open there (closed blocks dropped)
+  const stack = [""];
+  for (let i = 0; i < upto; i++) {
+    const c = code[i];
+    if (c === "{") {
+      // a block owns its header (function parameters, for-loop variables): move that text inside the block
+      const top = stack[stack.length - 1], cut = top.lastIndexOf(";") + 1;
+      stack[stack.length - 1] = top.slice(0, cut); stack.push(top.slice(cut));
+    }
+    else if (c === "}") { if (stack.length > 1) stack.pop(); stack[stack.length - 1] += ";"; }
+    else stack[stack.length - 1] += c;
+  }
+  return stack.join(";");
+}
+function findCameraHooks(code){
+  const hooks = [];
+  const reDir = new RegExp("\\b(" + DIR_NAMES.join("|") + ")\\s*=(?!=)", "g");
+  let m;
+  while ((m = reDir.exec(code))) {
+    const name = m[1], at = m.index;
+    const fn = funcStart(code, at);
+    // must be a vec3 declaration of this name: "vec3 ... name =" within the same statement
+    const stStart = Math.max(code.lastIndexOf(";", at), code.lastIndexOf("{", at), code.lastIndexOf("}", at)) + 1;
+    const stmtHead = code.slice(stStart, at);
+    const isDecl = /^\s*(?:highp\s+|mediump\s+)?vec3\b/.test(stmtHead);
+    const visible = visibleText(code, stStart);
+    const isAssign = /^\s*$/.test(stmtHead) &&
+      (new RegExp("\\bvec3\\b[^;{}]*?\\b" + name + "\\s*(?:=(?!=)|[,;])").test(visible) || new RegExp("[(,]\\s*(?:in\\s+|inout\\s+)?vec3\\s+" + name + "\\b").test(visible));
+    if (!isDecl && !isAssign) continue;
+    const dEnd = declaratorEnd(code, at + m[0].length);
+    if (dEnd < 0) continue;
+    const rhs = code.slice(at + m[0].length, dEnd);
+    if (!/normalize\s*\(/.test(rhs)) continue;
+    const xy = /\b(\w+)\.x\b[\s\S]*\b\1\.y\b/.test(rhs) || new RegExp("vec3\\s*\\(\\s*-?\\s*" + SCREEN + "\\b(?!\\.)").test(rhs) ||
+               new RegExp("\\b" + SCREEN + "\\.xy\\b").test(rhs);
+    if (!xy) continue;
+    const end = statementEnd(code, dEnd);
+    if (end < 0) continue;
+    // ray origin: a vec3 declared (or a vec3 parameter) earlier in the same function
+    const scope = visibleText(code, stStart).replace(/\bconst\b[^;]*;/g, "");
+    let origin = null;
+    for (const o of ORIGIN_NAMES) {
+      const declared = new RegExp("\\bvec3\\b[^;{}]*?\\b" + o + "\\s*(?:=(?!=)|[,;])").test(scope) ||
+                       new RegExp("[(,]\\s*(?:in\\s+|inout\\s+)?vec3\\s+" + o + "\\b").test(scope);
+      if (declared && o !== name) { origin = o; break; }
+    }
+    if (!origin) continue;
+    hooks.push({kind:"stmt", pos: end + 1, origin, dir: name});
+  }
+  // inline form:  render(eye, normalize(f*2.+r*uv.x+u*uv.y))
+  const reCall = /\b(\w+)\s*\(\s*(\w+)\s*,\s*normalize\s*\(/g;
+  while ((m = reCall.exec(code))) {
+    if (/^(vec[234]|normalize|mix|max|min|dot|cross|if|for|while|return)$/.test(m[1])) continue;
+    const nStart = m.index + m[0].length - "normalize(".length - (m[0].match(/normalize\s*\($/)[0].length - "normalize(".length);
+    const open = code.indexOf("(", nStart);
+    let depth = 0, close = -1;
+    for (let i = open; i < code.length; i++) { if (code[i] === "(") depth++; else if (code[i] === ")" && --depth === 0) { close = i; break; } }
+    if (close < 0) continue;
+    const arg = code.slice(open + 1, close);
+    const xy = /\b(\w+)\.x\b[\s\S]*\b\1\.y\b/.test(arg) || new RegExp("vec3\\s*\\(\\s*-?\\s*" + SCREEN + "\\b(?!\\.)").test(arg);
+    if (!xy) continue;
+    const oPos = m.index + m[0].indexOf(m[2], m[1].length);
+    hooks.push({kind:"inline", oPos, oLen: m[2].length, dStart: nStart, dEnd: close + 1, origin: m[2], dir: "(inline)"});
+  }
+  return hooks;
+}
+
+function prepare(src, opts = {}){
+  let s = src.replace(/\r\n?/g, "\n").replace(/^﻿/, "");
+  const code = stripComments(s);
+  const vm = code.match(/^[ \t]*#version[ \t]+(\d+)([ \t]+es)?[^\n]*$/m);
+  const hasMain = /\bvoid\s+main\s*\(\s*(void)?\s*\)/.test(code);
+  const hasMI = /\bvoid\s+mainImage\s*\(/.test(code);
+  const usesFragColor = /\bgl_FragColor\b|\bgl_FragData\b/.test(code);
+  const hasPrecF = /precision\s+(lowp|mediump|highp)\s+float\s*;/.test(code);
+  const ver = vm ? +vm[1] : 0;
+  let dialect, es = 3;
+  if (!hasMain && !hasMI) return {module:true};
+  if (ver === 100 || (!vm && usesFragColor && !hasMI)) { es = 1; dialect = "GLSL ES 1.00 (WebGL1 / glslsandbox style)"; }
+  else if (hasMI && !hasMain) dialect = "Shadertoy (mainImage)";
+  else if (ver === 300) dialect = /\buTime\b|\buResolution\b/.test(code) ? "GLSL ES 3.00 (glsl-studies contract)" : "GLSL ES 3.00";
+  else if (ver >= 130) dialect = "Desktop GLSL " + ver + " → translated to ES 3.00";
+  else dialect = "GLSL ES 3.00 (no #version line)";
+  if (hasMI && hasMain && ver === 300) dialect = "Shadertoy port (has main)";
+  const wrapST = hasMI && !hasMain;
+
+  // camera hook (inserted on the same line, so error line numbers stay true)
+  let hooks = [], outVar = null;
+  if (!opts.noHook) {
+    hooks = findCameraHooks(code);
+    if (es === 1) outVar = "gl_FragColor";
+    else if (wrapST) outVar = "_tsvOut";
+    else { const o = code.match(/\bout\s+(?:(?:highp|mediump|lowp)\s+)?vec4\s+(\w+)\s*;/); outVar = o ? o[1] : null; }
+    if (!outVar || /\bgl_FragData\b/.test(code)) hooks = [];
+    if (hooks.length) {
+      const ins = [];
+      for (const h of hooks) {
+        if (h.kind === "stmt") ins.push([h.pos, " _tsvCam(" + h.origin + ", " + h.dir + ");"]);
+        else { ins.push([h.oPos, "_tsvO("], [h.oPos + h.oLen, ")"], [h.dStart, "_tsvD("], [h.dEnd, ")"]); }
+      }
+      ins.sort((a, b) => b[0] - a[0]);
+      for (const [pos, txt] of ins) s = s.slice(0, pos) + txt + s.slice(pos);
+      s = s.replace(/\bgl_FragCoord\b/g, "_tsvFC");
+      if (!wrapST) s = s.replace(/\bvoid\s+main\s*\(\s*(void)?\s*\)/g, "void _tsvUserMain()");
+    }
+  }
+  const hooked = hooks.length > 0;
+
+  // Build header to inject; '#line' keeps compiler errors on the original line numbers.
+  const lines = s.split("\n");
+  let vIdx = -1;
+  if (vm) vIdx = lines.findIndex(l => /^[ \t]*#version\b/.test(l));
+  let head = [];
+  if (es === 3) {
+    head.push("#version 300 es");
+    if (!hasPrecF || ver !== 300 || hooked) head.push("precision highp float;", "precision highp int;", "precision highp sampler3D;");
+    if (wrapST) {
+      for (const [name, decl] of ST_UNIFORMS) if (!new RegExp("uniform[^;]*\\b" + name + "\\b").test(code)) head.push(decl);
+      head.push("out vec4 _tsvOut;");
+    }
+  } else {
+    if (vm) head.push(lines[vIdx]);
+    if (!hasPrecF || hooked) head.push("#ifdef GL_FRAGMENT_PRECISION_HIGH", "precision highp float;", "#else", "precision mediump float;", "#endif");
+  }
+  if (hooked) head.push(
+    "uniform bool _tsvCamOn, _tsvProbe; uniform mat3 _tsvCamR; uniform vec3 _tsvCamP, _tsvCamT; uniform float _tsvCamZ;",
+    "uniform vec2 _tsvProbePos; uniform float _tsvProbeUp;",
+    "vec4 _tsvFC; vec3 _tsvCapO; vec3 _tsvCapD; float _tsvCapN;",
+    "void _tsvCam(inout vec3 o, inout vec3 d){",
+    "  if (_tsvProbe) { _tsvCapO = o; _tsvCapD = d; _tsvCapN += 1.0; }",
+    "  if (_tsvCamOn) { o = _tsvCamP + _tsvCamT + _tsvCamR * ((o - _tsvCamP) * _tsvCamZ); d = normalize(_tsvCamR * d); }",
+    "}",
+    "vec3 _tsvO(vec3 o){ if (_tsvProbe) _tsvCapO = o; if (_tsvCamOn) o = _tsvCamP + _tsvCamT + _tsvCamR * ((o - _tsvCamP) * _tsvCamZ); return o; }",
+    "vec3 _tsvD(vec3 d){ if (_tsvProbe) { _tsvCapD = d; _tsvCapN += 1.0; } if (_tsvCamOn) d = normalize(_tsvCamR * d); return d; }");
+  const body = vIdx >= 0 ? lines.slice(vIdx+1) : lines;
+  const firstBodyLine = vIdx >= 0 ? vIdx + 2 : 1;
+  head.push("#line " + firstBodyLine);
+  let out = head.join("\n") + "\n" + body.join("\n");
+  if (hooked) {
+    out += "\nvoid main(){\n" +
+      "  _tsvFC = gl_FragCoord; _tsvCapN = 0.0; _tsvCapO = vec3(0.0); _tsvCapD = vec3(0.0);\n" +
+      "  if (_tsvProbe) _tsvFC.xy = _tsvProbePos + (gl_FragCoord.x > 2.0 ? vec2(0.0, _tsvProbeUp) : vec2(0.0));\n" +
+      (wrapST ? "  _tsvOut = vec4(0.0,0.0,0.0,1.0); mainImage(_tsvOut, _tsvFC.xy); _tsvOut.a = 1.0;\n" : "  _tsvUserMain();\n") +
+      "  if (_tsvProbe) " + outVar + " = gl_FragCoord.x < 1.0 ? vec4(_tsvCapO, _tsvCapN) : vec4(_tsvCapD, _tsvCapN);\n}\n";
+  } else if (wrapST) out += "\nvoid main(){ _tsvOut = vec4(0.0,0.0,0.0,1.0); mainImage(_tsvOut, gl_FragCoord.xy); _tsvOut.a = 1.0; }\n";
+  return {source: out, es, dialect, shadertoy: wrapST, hooks};
+}
+
+/* ---------- uniform comment parsing: "uniform int uView; // 0 = Hero, 1 = Close" ---------- */
+function parseDecls(src){
+  const out = {};
+  const re = /^[ \t]*uniform\s+(?:(?:lowp|mediump|highp)\s+)?(\w+)\s+([^;]+);([^\n]*)$/gm;
+  let m;
+  while ((m = re.exec(src))) {
+    const comment = (m[3].match(/\/\/(.*)$/) || [,""])[1].trim();
+    for (let n of m[2].split(",")) {
+      n = n.trim().replace(/\[.*$/, "").replace(/=.*/, "").trim();
+      if (n) out[n] = {type:m[1], comment};
+    }
+  }
+  return out;
+}
+function parseOptions(comment){
+  if (!comment) return null;
+  const parts = comment.split(/[,;]/).map(p => p.trim()).filter(Boolean);
+  const opts = [];
+  for (const p of parts) { const m = p.match(/^(-?\d+)\s*(?:=|:|-)?\s*(.+)$/); if (m) opts.push([+m[1], m[2].trim()]); }
+  return opts.length >= 2 ? opts : null;
+}
+function parseRange(comment, name){
+  let m = comment && comment.match(/(-?\d*\.?\d+)\s*(?:\.\.|…|to)\s*(-?\d*\.?\d+)/);
+  if (!m && comment) m = comment.match(/\[\s*(-?\d*\.?\d+)\s*,\s*(-?\d*\.?\d+)\s*\]/);
+  if (m) return [+m[1], +m[2]];
+  if (/radian|azimuth|angle/i.test((comment||"") + name)) return [-Math.PI, Math.PI];
+  if (/metre|meter|slide|offset/i.test((comment||"") + name)) return [-1, 1];
+  if (/exposure/i.test(name)) return [-3, 3];
+  return [0, 1];
+}
+
+/* ---------- uniforms the viewer drives itself ---------- */
+const TIME_NAMES = ["uTime","iTime","iGlobalTime","time","u_time","uTimeSec"];
+const RES_NAMES = ["uResolution","iResolution","resolution","u_resolution"];
+const AUTO = new Set([...TIME_NAMES, ...RES_NAMES, "iTimeDelta","iFrameRate","iFrame","iMouse","iDate","mouse","u_mouse",
+  "iChannelTime","iChannelResolution","_tsvAspect","uLoop"]);
+const KNOWN = {
+  uLightMode: {label:"Light", opts:[[0,"Hero / studio"],[1,"Neutral grayscale"],[2,"Grazing"],[3,"Backlit"]]},
+  uCamMode:   {label:"Camera", opts:[[0,"Hero framing"],[1,"Macro close-up"]]},
+  uOpen:      {label:"Open / alternate state", range:[0,1]},
+  uLightPreset:{label:"Light preset"}, uView:{label:"View"}, uDebug:{label:"Debug view"}, uDebugMode:{label:"Debug view"},
+  uLight:     {label:"Light"}
+};
+
+/* ---------- state ---------- */
+const state = {
+  playing: true, t: 0, speed: 1, scale: store.get("scale", 1), autoRes: store.get("autoRes", true),
+  aspect: store.get("aspect", "4:3"), loopMode: store.get("loopMode", "auto"),
+  values: store.get("values", {}),   // uniform values by name, sticky across shaders
+  openAnim: null, frame: 0, mouse:[0,0,0,0], mouseDown:false, ms:[]
+};
+const cam = {yaw:0, pitch:0, zoom:1, T:[0,0,0], base:null, upMode: store.get("camUp", "auto"), hooked:false, orbit:false, hookInfo:"", hookFailed:false};
+let progName = "", prog = null, pending = null, uniforms = [], cur = null, curDecls = {}, curPrep = null, lastCompileMs = 0;
+let library = [], libIndex = -1, rootHandle = null, filter = "", collapsed = new Set(store.get("collapsed", []));
+let fence = null, lastDraw = 0, effScale = state.scale, record = null, wantShot = false, lastTick = performance.now();
+
+function loopLen(){
+  if (state.loopMode === "auto") return (curPrep && /\buTime\b/.test(cur ? cur.source : "")) ? 3 : 0;
+  return +state.loopMode;
+}
+
+/* ---------- compile (async when KHR_parallel_shader_compile is there) ---------- */
+function compileSource(source, name, opts = {}){
+  if (!gl || lost) return;
+  const t0 = performance.now();
+  const p = prepare(source, opts);
+  curDecls = parseDecls(source);
+  if (p.module) {
+    curPrep = null;
+    const twin = findTwin(name);
+    showErrors("This file is a function module (no main / mainImage) — it has nothing to draw on its own." +
+      (twin ? "\nIts playable edition is " + twin.path + " — opening that." : ""));
+    setInfo(name, "function module");
+    if (twin) setTimeout(() => openEntry(library.indexOf(twin)), 0);
+    return;
+  }
+  const vs = gl.createShader(gl.VERTEX_SHADER); gl.shaderSource(vs, p.es === 3 ? VS300 : VS100); gl.compileShader(vs);
+  const fs = gl.createShader(gl.FRAGMENT_SHADER); gl.shaderSource(fs, p.source); gl.compileShader(fs);
+  const pr = gl.createProgram(); gl.attachShader(pr, vs); gl.attachShader(pr, fs);
+  gl.bindAttribLocation(pr, 0, "aPos"); gl.linkProgram(pr);
+  if (pending) dropPending();
+  pending = {pr, vs, fs, p, name, t0, source, opts};
+  $("busy").style.display = "block";
+  if (!parallelExt) finishCompile();
+}
+function dropPending(){ if (!pending) return; gl.deleteProgram(pending.pr); gl.deleteShader(pending.vs); gl.deleteShader(pending.fs); pending = null; }
+function finishCompile(){
+  const {pr, vs, fs, p, name, t0, source, opts} = pending;
+  pending = null; $("busy").style.display = "none";
+  if (!gl.getProgramParameter(pr, gl.LINK_STATUS) && p.hooks && p.hooks.length) {
+    // the camera hook broke it: run the shader exactly as written, camera stays fixed
+    gl.deleteProgram(pr); gl.deleteShader(vs); gl.deleteShader(fs);
+    compileSource(source, name, {noHook:true, hookFailed:true});
+    return;
+  }
+  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) {
+    const log = (gl.getShaderInfoLog(fs) || "") + (gl.getShaderInfoLog(vs) ? "\n[vertex] " + gl.getShaderInfoLog(vs) : "") + "\n" + (gl.getProgramInfoLog(pr) || "");
+    gl.deleteProgram(pr); gl.deleteShader(vs); gl.deleteShader(fs);
+    showErrors(log.trim() || "Compile failed (no log).", true);
+    // a different file failed: don't keep showing the previous one. Same file (edit / live reload): keep last good frame.
+    if (prog && progName !== name) { gl.deleteProgram(prog); prog = null; uniforms = []; $("ctls").replaceChildren(); }
+    setInfo(name, p.dialect + "\ncompile FAILED");
+    return;
+  }
+  gl.deleteShader(vs); gl.deleteShader(fs);
+  if (prog) gl.deleteProgram(prog);
+  const sameFile = progName === name;
+  prog = pr; progName = name; curPrep = p;
+  if (!sameFile) camReset(false);
+  cam.base = null;                      // re-probe the default view on next use
+  cam.hooked = !!(p.hooks && p.hooks.length);
+  cam.hookFailed = !!opts.hookFailed;
+  cam.hookInfo = cam.hooked ? [...new Set(p.hooks.map(h => h.origin + " / " + h.dir))].join(", ") : "";
+  cam.orbit = cam.hooked && !uniformsUseMouse(source);
+  updateCamUI(); lastCompileMs = performance.now() - t0;
+  collectUniforms();
+  buildControls();
+  showErrors("");
+  setInfo(name, p.dialect);
+  state.frame = 0;
+  if (loopLen() && state.t > loopLen()) state.t = 0;
+}
+
+function collectUniforms(){
+  uniforms = [];
+  let unit = 0;
+  gl.useProgram(prog);
+  const n = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) {
+    const info = gl.getActiveUniform(prog, i);
+    const base = info.name.replace(/\[0\]$/, "");
+    const u = {name: base, type: info.type, size: info.size, loc: gl.getUniformLocation(prog, info.name)};
+    if (isSampler(u.type)) { u.unit = unit++; gl.uniform1i(u.loc, u.unit); }
+    uniforms.push(u);
+  }
+  $("bResetU").hidden = !uniforms.some(u => !AUTO.has(u.name) && !isSampler(u.type) && !u.name.startsWith("_tsv"));
+}
+function isSampler(t){ return [gl.SAMPLER_2D, gl.SAMPLER_3D, gl.SAMPLER_CUBE, gl.SAMPLER_2D_ARRAY, gl.INT_SAMPLER_2D, gl.UNSIGNED_INT_SAMPLER_2D, gl.SAMPLER_2D_SHADOW].includes(t); }
+function compCount(t){
+  switch (t) {
+    case gl.FLOAT_VEC2: case gl.INT_VEC2: case gl.BOOL_VEC2: case gl.UNSIGNED_INT_VEC2: return 2;
+    case gl.FLOAT_VEC3: case gl.INT_VEC3: case gl.BOOL_VEC3: case gl.UNSIGNED_INT_VEC3: return 3;
+    case gl.FLOAT_VEC4: case gl.INT_VEC4: case gl.BOOL_VEC4: case gl.UNSIGNED_INT_VEC4: return 4;
+    default: return 1;
+  }
+}
+function kindOf(t){
+  if ([gl.FLOAT, gl.FLOAT_VEC2, gl.FLOAT_VEC3, gl.FLOAT_VEC4].includes(t)) return "f";
+  if ([gl.BOOL, gl.BOOL_VEC2, gl.BOOL_VEC3, gl.BOOL_VEC4].includes(t)) return "b";
+  if ([gl.UNSIGNED_INT, gl.UNSIGNED_INT_VEC2, gl.UNSIGNED_INT_VEC3, gl.UNSIGNED_INT_VEC4].includes(t)) return "u";
+  if ([gl.INT, gl.INT_VEC2, gl.INT_VEC3, gl.INT_VEC4].includes(t)) return "i";
+  return "m";
+}
+function setU(u, v){
+  const k = kindOf(u.type), c = compCount(u.type);
+  if (u.size > 1) return;                       // arrays stay at their zero default
+  const v0 = Array.isArray(v) ? v : [v];
+  const a = Array.from({length:c}, (_, i) => v0[i] ?? 0);
+  if (k === "f") gl["uniform" + c + "fv"](u.loc, a);
+  else if (k === "u") gl["uniform" + c + "uiv"](u.loc, a.map(x => Math.max(0, x|0)));
+  else if (k === "i" || k === "b") gl["uniform" + c + "iv"](u.loc, a.map(x => (x === true ? 1 : x === false ? 0 : x|0)));
+}
+
+/* ---------- auto-built control panel ---------- */
+function valueOf(name, def){ return name in state.values ? state.values[name] : def; }
+function saveValues(){ store.set("values", state.values); }
+function buildControls(){
+  const box = $("ctls"); box.replaceChildren();
+  const list = uniforms.filter(u => !AUTO.has(u.name) && !isSampler(u.type) && !u.name.startsWith("_tsv"));
+  // repo's usual order first
+  const order = ["uLightMode","uCamMode","uView","uOpen"];
+  list.sort((a, b) => (order.indexOf(a.name) + 1 || 99) - (order.indexOf(b.name) + 1 || 99));
+  if (!list.length) { box.innerHTML = '<div class="hint" style="color:var(--dim)">No adjustable uniforms — just time / resolution / mouse.</div>'; }
+  for (const u of list) {
+    const d = curDecls[u.name] || {}, known = KNOWN[u.name] || {};
+    const k = kindOf(u.type), c = compCount(u.type);
+    const div = document.createElement("div"); div.className = "ctl";
+    const lab = document.createElement("label"); lab.className = "n";
+    lab.innerHTML = `<span></span><code></code>`;
+    lab.firstChild.textContent = known.label || u.name.replace(/^u(?=[A-Z])/, "");
+    lab.lastChild.textContent = u.name + (u.size > 1 ? "[" + u.size + "]" : "");
+    div.append(lab);
+    const opts = parseOptions(d.comment) || known.opts;
+    if (k === "m" || u.size > 1) {
+      const h = document.createElement("div"); h.className = "hint"; h.textContent = "matrix / array — left at default"; div.append(h);
+    } else if ((k === "i" || k === "u") && c === 1 && opts) {
+      const sel = document.createElement("select");
+      for (const [val, txt] of opts) sel.add(new Option(val + " · " + txt, val));
+      sel.value = valueOf(u.name, 0);
+      if (sel.selectedIndex < 0) sel.value = opts[0][0];
+      sel.onchange = () => { state.values[u.name] = +sel.value; saveValues(); if (/^(uCamMode|uView)$/.test(u.name)) { cam.base = null; camReset(false); } };
+      u.ui = sel; div.append(sel);
+    } else if (k === "b" && c === 1) {
+      const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!valueOf(u.name, false);
+      cb.onchange = () => { state.values[u.name] = cb.checked; saveValues(); };
+      lab.firstChild.prepend(cb); u.ui = cb;
+    } else if (c === 1) {
+      const isInt = k !== "f";
+      let [lo, hi] = isInt ? [0, 8] : (known.range || parseRange(d.comment, u.name));
+      let v = valueOf(u.name, 0);
+      if (v < lo) lo = v; if (v > hi) hi = v;
+      const row = document.createElement("div"); row.className = "sl";
+      const r = document.createElement("input"); r.type = "range"; r.min = lo; r.max = hi; r.step = isInt ? 1 : (hi - lo) / 1000; r.value = v;
+      const nb = document.createElement("input"); nb.type = "number"; nb.step = isInt ? 1 : (hi - lo) / 100; nb.value = +(+v).toFixed(4);
+      r.oninput = () => { nb.value = +(+r.value).toFixed(4); state.values[u.name] = +r.value; saveValues(); };
+      nb.onchange = () => { const x = +nb.value; if (x < +r.min) r.min = x; if (x > +r.max) r.max = x; r.value = x; state.values[u.name] = x; saveValues(); };
+      row.append(r, nb); div.append(row); u.ui = {range:r, num:nb};
+      if (u.name === "uOpen") { const b = document.createElement("button"); b.textContent = "0↔1"; b.title = "O: animate"; b.onclick = toggleOpen; row.append(b); }
+    } else {
+      const vdef = valueOf(u.name, new Array(c).fill(0));
+      if (k === "f" && c === 3 && /col|color|colour|tint|albedo|rgb/i.test(u.name)) {
+        const ci = document.createElement("input"); ci.type = "color";
+        ci.value = "#" + vdef.map(x => Math.round(Math.min(1, Math.max(0, x)) * 255).toString(16).padStart(2, "0")).join("");
+        ci.oninput = () => { const h = ci.value; state.values[u.name] = [1,3,5].map(i => parseInt(h.substr(i, 2), 16) / 255); saveValues(); };
+        div.append(ci);
+      } else {
+        const vec = document.createElement("div"); vec.className = "vec";
+        for (let j = 0; j < c; j++) {
+          const nb = document.createElement("input"); nb.type = "number"; nb.step = k === "f" ? 0.05 : 1; nb.value = vdef[j] ?? 0;
+          nb.title = "xyzw"[j];
+          nb.onchange = () => { const arr = [...valueOf(u.name, new Array(c).fill(0))]; arr[j] = +nb.value; state.values[u.name] = arr; saveValues(); };
+          vec.append(nb);
+        }
+        div.append(vec);
+      }
+    }
+    if (d.comment && !opts) { const h = document.createElement("div"); h.className = "hint"; h.textContent = d.comment; div.append(h); }
+    box.append(div);
+  }
+  buildChannels();
+}
+function refreshControl(name){
+  const u = uniforms.find(x => x.name === name); if (!u || !u.ui) return;
+  const v = state.values[name];
+  if (u.ui.range) { u.ui.range.value = v; u.ui.num.value = +(+v).toFixed(4); }
+  else if (u.ui.type === "checkbox") u.ui.checked = !!v;
+  else u.ui.value = v;
+}
+function cycleUniform(name){
+  const u = uniforms.find(x => x.name === name); if (!u || !(u.ui instanceof HTMLSelectElement)) return;
+  const sel = u.ui; sel.selectedIndex = (sel.selectedIndex + 1) % sel.options.length;
+  state.values[name] = +sel.value; saveValues();
+  if (/^(uCamMode|uView)$/.test(name)) { cam.base = null; camReset(false); }
+  flash(sel.options[sel.selectedIndex].text);
+}
+function toggleOpen(){
+  if (!uniforms.some(u => u.name === "uOpen")) return;
+  const from = +valueOf("uOpen", 0);
+  state.openAnim = {from, to: from < 0.5 ? 1 : 0, t0: performance.now()};
+}
+function buildChannels(){
+  const row = $("chanRow"); row.replaceChildren();
+  const samp = uniforms.filter(u => u.type === gl.SAMPLER_2D);
+  if (!samp.length) { row.innerHTML = '<span class="hint">(this shader reads no textures)</span>'; return; }
+  for (const u of samp) {
+    const ch = /iChannel(\d)/.exec(u.name);
+    const b = document.createElement("button");
+    b.textContent = u.name + (ch && chanTex[+ch[1]] ? " ✓" : "");
+    b.title = "Load an image into " + u.name;
+    b.onclick = () => { imgTarget = ch ? +ch[1] : u.name; $("imgIn").click(); };
+    row.append(b);
+  }
+}
+let imgTarget = 0, namedTex = {};
+$("imgIn").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const bmp = await createImageBitmap(f, {imageOrientation:"flipY"});
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, bmp);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+  if (typeof imgTarget === "number") { chanTex[imgTarget] = t; chanSize[imgTarget] = [bmp.width, bmp.height]; }
+  else namedTex[imgTarget] = t;
+  e.target.value = ""; buildChannels();
+};
+
+/* ---------- info / errors ---------- */
+function setInfo(name, dialect){
+  const names = uniforms.map(u => u.name).join(", ");
+  $("info").textContent = (name || "—") + "\n" + dialect + (prog && curPrep ? "\ncompiled in " + lastCompileMs.toFixed(0) + " ms" : "") +
+    (uniforms.length ? "\nuniforms: " + names : "");
+  // header comment block = the study's own description / credits
+  const src = cur ? cur.source : "";
+  const head = [];
+  for (const l of src.split(/\r?\n/).slice(0, 40)) {
+    if (/^\s*#version|^\s*precision|^\s*$/.test(l)) { if (head.length && /^\s*$/.test(l)) break; continue; }
+    const m = l.match(/^\s*\/\/\s?(.*)$/); if (!m) break; head.push(m[1]);
+  }
+  $("about").textContent = head.join("\n");
+  document.title = (name ? name.split("/").pop() + " — " : "") + "Thunder Shader Viewer";
+}
+function showErrors(text, link){
+  const box = $("errors");
+  if (!text) { box.style.display = "none"; markGutter([]); return; }
+  box.style.display = "block";
+  box.replaceChildren();
+  const bad = [];
+  for (const line of text.split("\n")) {
+    const m = line.match(/^(?:ERROR|WARNING):\s*\d+:(\d+):(.*)$/);
+    if (m && link) {
+      bad.push(+m[1]);
+      const a = document.createElement("a"); a.textContent = "line " + m[1]; a.onclick = () => gotoLine(+m[1]);
+      box.append(a, document.createTextNode(":" + m[2] + "\n"));
+    } else box.append(document.createTextNode(line + "\n"));
+  }
+  markGutter(bad);
+}
+let flashT = 0, flashMsg = "";
+function flash(msg){ flashMsg = msg; flashT = performance.now(); }
+function fatal(msg){ $("welcome").style.display = "flex"; $("welcome").innerHTML = "<h2>WebGL2 missing</h2><div>" + msg + "</div>"; }
+
+/* ---------- editor ---------- */
+const code = $("code"), gutter = $("gutter");
+let badLines = [];
+function renderGutter(){
+  const n = code.value.split("\n").length, bad = new Set(badLines);
+  let h = "";
+  for (let i = 1; i <= n; i++) h += bad.has(i) ? '<span class="bad">' + i + '</span>\n' : i + "\n";
+  gutter.innerHTML = h;
+  gutter.scrollTop = code.scrollTop;
+}
+function markGutter(lines){ badLines = lines; if ($("editor").classList.contains("show")) renderGutter(); }
+code.addEventListener("scroll", () => { gutter.scrollTop = code.scrollTop; });
+let edLines = 0;
+code.addEventListener("input", () => { const n = code.value.split("\n").length; if (n !== edLines) { edLines = n; renderGutter(); } });
+code.addEventListener("keydown", e => {
+  if (e.key === "Tab") { e.preventDefault(); const s = code.selectionStart; code.setRangeText("    ", s, code.selectionEnd, "end"); }
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); applyEditor(); }
+  if (e.key === "s" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveEditor(); }
+});
+function toggleEditor(force){
+  const ed = $("editor"), show = force ?? !ed.classList.contains("show");
+  ed.classList.toggle("show", show); $("bEdit").classList.toggle("on", show);
+  if (show) { if (cur && code.dataset.name !== cur.name) loadEditor(); renderGutter(); }
+}
+function loadEditor(){ if (!cur) return; code.value = cur.source; code.dataset.name = cur.name; $("edName").textContent = cur.name; renderGutter(); }
+function gotoLine(n){
+  toggleEditor(true);
+  const lines = code.value.split("\n"); let pos = 0;
+  for (let i = 0; i < n - 1 && i < lines.length; i++) pos += lines[i].length + 1;
+  code.focus(); code.setSelectionRange(pos, pos + (lines[n-1] || "").length);
+  code.scrollTop = Math.max(0, (n - 6) * 17);
+}
+function applyEditor(){ if (!cur) cur = {name:"untitled.glsl", source:""}; cur.source = code.value; cur.edited = true; $("edName").textContent = cur.name + " (edited)"; compileSource(cur.source, cur.name); }
+async function saveEditor(){
+  if (!cur) return;
+  cur.source = code.value;
+  const e = library[libIndex];
+  if (e && e.handle && e.handle.createWritable) {
+    try {
+      if ((await e.handle.requestPermission({mode:"readwrite"})) === "granted") {
+        const w = await e.handle.createWritable(); await w.write(code.value); await w.close();
+        e.lastMod = (await e.handle.getFile()).lastModified; cur.edited = false;
+        $("edName").textContent = cur.name + " (saved)"; flash("saved"); return;
+      }
+    } catch (err) { console.warn(err); }
+  }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([code.value], {type:"text/plain"}));
+  a.download = (cur.name || "shader.glsl").split("/").pop(); a.click();
+}
+$("bApply").onclick = applyEditor;
+$("bSave").onclick = saveEditor;
+$("bRevert").onclick = async () => { if (libIndex >= 0) await openEntry(libIndex, true); else if (cur) loadEditor(); };
+$("bEdit").onclick = () => toggleEditor();
+
+/* ---------- library: folders, files, drag & drop ---------- */
+function addEntries(entries, replace){
+  if (replace) library = [];
+  const known = new Set(library.map(e => e.path));
+  for (const e of entries) if (!known.has(e.path)) { library.push(e); known.add(e.path); }
+  library.sort((a, b) => a.path.localeCompare(b.path, undefined, {numeric:true}));
+  renderTree();
+}
+const images = new Map();   // path -> handle or File (previews)
+async function walkHandle(dir, prefix, out){
+  for await (const [name, h] of dir.entries()) {
+    if (name.startsWith(".") || name === "node_modules") continue;
+    const p = prefix ? prefix + "/" + name : name;
+    if (h.kind === "directory") await walkHandle(h, p, out);
+    else if (SHADER_EXT.test(name)) out.push({path:p, handle:h});
+    else if (IMG_EXT.test(name)) images.set(p, h);
+  }
+}
+async function openDirHandle(h){
+  rootHandle = h; images.clear();
+  const out = []; flash("scanning " + h.name + "…");
+  await walkHandle(h, "", out);
+  for (const e of out) await tagEntry(e);
+  addEntries(out, true);
+  idb.put("lastDir", h);
+  $("bReopen").hidden = true;
+  flash(out.length + " shaders in " + h.name);
+  if (out.length) openEntry(firstRunnable());
+}
+function firstRunnable(){ const i = library.findIndex(e => e.runnable); return i < 0 ? 0 : i; }
+async function tagEntry(e){
+  // cheap scan: does it have an entry point? (lets the tree grey out modules)
+  try {
+    const f = e.file || await e.handle.getFile();
+    const head = await f.text();
+    const c = stripComments(head);
+    e.runnable = /\bvoid\s+main(Image)?\s*\(/.test(c);
+  } catch (err) { e.runnable = true; }
+}
+$("bFolder").onclick = async () => {
+  if (window.showDirectoryPicker) {
+    try { await openDirHandle(await showDirectoryPicker({id:"tsv", mode:"read"})); } catch (e) { if (e.name !== "AbortError") console.warn(e); }
+  } else $("dirIn").click();
+};
+$("bFiles").onclick = async () => {
+  if (window.showOpenFilePicker) {
+    try {
+      const hs = await showOpenFilePicker({multiple:true, id:"tsvf", types:[{description:"Shaders", accept:{"text/plain":[".glsl",".frag",".fs",".fsh",".glslf",".txt"]}}]});
+      const out = hs.map(h => ({path:h.name, handle:h})); for (const e of out) await tagEntry(e);
+      addEntries(out, false); openEntry(library.indexOf(library.find(e => e.path === out[0].path)));
+    } catch (e) { if (e.name !== "AbortError") console.warn(e); }
+  } else $("fileIn").click();
+};
+$("fileIn").onchange = async e => {
+  const out = [...e.target.files].map(f => ({path:f.name, file:f})); for (const x of out) await tagEntry(x);
+  addEntries(out, false); if (out.length) openEntry(library.findIndex(x => x.path === out[0].path)); e.target.value = "";
+};
+$("dirIn").onchange = async e => {
+  images.clear(); const out = [];
+  for (const f of e.target.files) {
+    const p = f.webkitRelativePath.split("/").slice(1).join("/") || f.name;
+    if (SHADER_EXT.test(f.name)) out.push({path:p, file:f}); else if (IMG_EXT.test(f.name)) images.set(p, f);
+  }
+  for (const x of out) await tagEntry(x);
+  addEntries(out, true); if (out.length) openEntry(firstRunnable()); e.target.value = "";
+};
+$("bReopen").onclick = async () => {
+  const h = await idb.get("lastDir"); if (!h) return;
+  try { if ((await h.requestPermission({mode:"read"})) === "granted") await openDirHandle(h); } catch (e) { console.warn(e); }
+};
+(async () => { const h = await idb.get("lastDir"); if (h && h.requestPermission) { $("bReopen").hidden = false; $("bReopen").title = "Reopen " + h.name; $("bReopen").textContent = "↺ " + h.name; } })();
+
+// drag & drop (folders too; Chromium gives live-reloadable handles)
+let dragDepth = 0;
+addEventListener("dragenter", e => { e.preventDefault(); if (++dragDepth === 1) $("drop").style.display = "flex"; });
+addEventListener("dragleave", e => { if (--dragDepth <= 0) { dragDepth = 0; $("drop").style.display = "none"; } });
+addEventListener("dragover", e => e.preventDefault());
+addEventListener("drop", async e => {
+  e.preventDefault(); dragDepth = 0; $("drop").style.display = "none";
+  const items = [...e.dataTransfer.items].filter(i => i.kind === "file");
+  const handles = [];
+  if (items.length && items[0].getAsFileSystemHandle) {
+    for (const p of items.map(i => i.getAsFileSystemHandle())) { try { const h = await p; if (h) handles.push(h); } catch (err) {} }
+  }
+  if (handles.length) {
+    const dir = handles.find(h => h.kind === "directory");
+    if (dir && handles.length === 1) return openDirHandle(dir);
+    const out = [];
+    for (const h of handles) { if (h.kind === "directory") await walkHandle(h, h.name, out); else if (SHADER_EXT.test(h.name) || /\.txt$/i.test(h.name)) out.push({path:h.name, handle:h}); }
+    for (const x of out) await tagEntry(x);
+    addEntries(out, false); if (out.length) openEntry(library.findIndex(x => x.path === out[0].path));
+    return;
+  }
+  const files = [...e.dataTransfer.files];
+  if (!files.length) { const txt = e.dataTransfer.getData("text/plain"); if (txt) { cur = {name:"dropped.glsl", source:txt}; libIndex = -1; compileSource(txt, cur.name); loadEditor(); } return; }
+  const out = files.map(f => ({path:f.name, file:f})); for (const x of out) await tagEntry(x);
+  addEntries(out, false); if (out.length) openEntry(library.findIndex(x => x.path === out[0].path));
+});
+// paste shader source from clipboard (when not typing in a field)
+addEventListener("paste", e => {
+  if (e.target.closest && e.target.closest("input,textarea")) return;
+  const txt = e.clipboardData.getData("text/plain");
+  if (txt && /void\s+main/.test(txt)) { cur = {name:"pasted.glsl", source:txt}; libIndex = -1; compileSource(txt, cur.name); loadEditor(); renderTree(); }
+});
+
+function findTwin(path){
+  // glsl-studies: <col>/lib/NN.glsl module -> <col>/animated/NN.glsl playable edition
+  if (!path) return null;
+  const alt = path.replace(/\/lib\//, "/animated/");
+  return alt !== path ? library.find(e => e.path === alt && e.runnable) || null : null;
+}
+function title(path){ return path.split("/").pop().replace(/\.[^.]+$/, "").replace(/^(\d+)_/, "$1 · ").replaceAll("_", " "); }
+function groupOf(path){ const p = path.split("/"); return p.length > 1 ? p.slice(0, -1).join("/") : "(files)"; }
+function renderTree(){
+  const tree = $("tree"); tree.replaceChildren();
+  const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
+  const groups = new Map();
+  library.forEach((e, i) => {
+    const hay = (e.path + " " + title(e.path)).toLowerCase().replace(/\/(lib|animated)\/(\d+)_/, "/$1/$2_ $2 ").replace(/\/(lib|animated)\//, "/");
+    const id = e.path.replace(/\/(lib|animated)\/(\d+)_.*$/, "/$2").toLowerCase();
+    if (words.length && !words.every(w => hay.includes(w) || id === w || id.startsWith(w))) return;
+    const g = groupOf(e.path); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(i);
+  });
+  let shown = 0;
+  for (const [g, idx] of groups) {
+    const head = document.createElement("div"); head.className = "grp";
+    const open = words.length || !collapsed.has(g);
+    head.innerHTML = `<span></span><i></i>`; head.firstChild.textContent = (open ? "▾ " : "▸ ") + g; head.lastChild.textContent = idx.length;
+    head.onclick = () => { collapsed.has(g) ? collapsed.delete(g) : collapsed.add(g); store.set("collapsed", [...collapsed]); renderTree(); };
+    tree.append(head);
+    if (!open) continue;
+    for (const i of idx) {
+      const e = library[i], it = document.createElement("div");
+      it.className = "item" + (i === libIndex ? " sel" : "") + (e.runnable === false ? " mod" : "");
+      it.textContent = title(e.path); it.title = e.path + (e.runnable === false ? "  (function module)" : "");
+      it.onclick = () => openEntry(i);
+      it.onmouseenter = () => showThumb(i);
+      it.dataset.i = i; tree.append(it); shown++;
+    }
+  }
+  if (!library.length) tree.innerHTML = '<div class="pad hint" style="color:var(--dim)">No folder yet. Open your glsl-studies clone with <b>Folder…</b> — all ~1000 studies appear here, grouped, with their preview pictures.</div>';
+  const sel = tree.querySelector(".item.sel"); if (sel) sel.scrollIntoView({block:"nearest"});
+}
+$("search").oninput = e => { filter = e.target.value; renderTree(); };
+function previewFor(path){
+  const stem = path.split("/").pop().replace(/\.[^.]+$/, "");
+  const top = path.split("/")[0];
+  const dir = path.split("/").slice(0, -1).join("/");
+  const cands = [`previews/${top}/${stem}.jpg`, `previews/${top}/${stem}.png`, `${dir}/${stem}.jpg`, `${dir}/${stem}.png`, `${dir}/${stem}.webp`];
+  for (const c of cands) if (images.has(c)) return images.get(c);
+  return null;
+}
+let thumbURL = null, thumbIdx = -1;
+async function showThumb(i){
+  if (i === thumbIdx) return; thumbIdx = i;
+  const e = library[i], box = $("thumb"); if (!e) return;
+  const src = previewFor(e.path);
+  box.replaceChildren();
+  if (src) {
+    const f = src.getFile ? await src.getFile() : src;
+    if (thumbIdx !== i) return;
+    if (thumbURL) URL.revokeObjectURL(thumbURL);
+    thumbURL = URL.createObjectURL(f);
+    const img = new Image(); img.src = thumbURL; box.append(img);
+  }
+  const d = document.createElement("div"); d.textContent = e.path; box.append(d);
+}
+async function readEntry(e){ const f = e.file || await e.handle.getFile(); e.lastMod = f.lastModified; return await f.text(); }
+async function openEntry(i, force){
+  if (i < 0 || i >= library.length) return;
+  const e = library[i];
+  if (cur && cur.edited && !force && libIndex !== i && !confirm("Discard your unsaved edits to " + cur.name + "?")) return;
+  libIndex = i;
+  try { cur = {name:e.path, source: await readEntry(e)}; } catch (err) { showErrors("Can't read " + e.path + ": " + err.message); return; }
+  $("welcome").style.display = "none";
+  renderTree(); showThumb(i);
+  if ($("editor").classList.contains("show")) loadEditor(); else code.dataset.name = "";
+  compileSource(cur.source, cur.name);
+  store.set("lastPath", e.path);
+}
+function step(dir){
+  if (!library.length) return;
+  // step through what the filter shows, skipping modules
+  const vis = [...$("tree").querySelectorAll(".item")].map(x => +x.dataset.i).filter(i => library[i].runnable !== false);
+  if (!vis.length) return;
+  let k = vis.indexOf(libIndex);
+  k = k < 0 ? 0 : (k + dir + vis.length) % vis.length;
+  openEntry(vis[k]);
+}
+$("bPrev").onclick = () => step(-1);
+$("bNext").onclick = () => step(1);
+
+// live reload: poll the open file's timestamp (handles only)
+setInterval(async () => {
+  const e = library[libIndex];
+  if (!e || !e.handle || (cur && cur.edited) || document.hidden) return;
+  try {
+    const f = await e.handle.getFile();
+    if (f.lastModified !== e.lastMod) { e.lastMod = f.lastModified; cur.source = await f.text(); if (code.dataset.name === cur.name) loadEditor(); compileSource(cur.source, cur.name); flash("reloaded"); }
+  } catch (err) {}
+}, 800);
+
+/* ---------- playback UI ---------- */
+function setPlaying(p){ state.playing = p; $("bPlay").textContent = p ? "❚❚" : "▶"; }
+$("bPlay").onclick = () => setPlaying(!state.playing);
+$("bRestart").onclick = () => { state.t = 0; state.frame = 0; };
+$("speed").onchange = e => state.speed = +e.target.value;
+$("scrub").oninput = e => { state.t = +e.target.value; setPlaying(false); };
+$("loopMode").value = state.loopMode;
+$("loopMode").onchange = e => { state.loopMode = e.target.value; store.set("loopMode", state.loopMode); };
+$("aspect").value = state.aspect;
+$("aspect").onchange = e => { state.aspect = e.target.value; store.set("aspect", state.aspect); };
+$("scale").value = state.scale; $("autoRes").checked = state.autoRes;
+$("scale").oninput = e => { state.scale = +e.target.value; effScale = state.scale; store.set("scale", state.scale); };
+$("autoRes").onchange = e => { state.autoRes = e.target.checked; effScale = state.scale; store.set("autoRes", state.autoRes); };
+$("bResetU").onclick = () => { for (const u of uniforms) delete state.values[u.name]; saveValues(); buildControls(); };
+$("bShot").onclick = () => { wantShot = true; };
+$("bFull").onclick = () => { document.fullscreenElement ? document.exitFullscreen() : $("stage").requestFullscreen(); };
+$("bSide").onclick = () => { $("app").classList.toggle("noside"); };
+$("bRec").onclick = () => record ? stopRec() : startRec();
+
+function baseName(){ return (cur ? cur.name.split("/").pop().replace(/\.[^.]+$/, "") : "shader"); }
+function download(blob, name){ const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+function startRec(){
+  if (!window.MediaRecorder) { flash("no MediaRecorder"); return; }
+  const stream = cv.captureStream(60);
+  const mime = ["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"].find(m => MediaRecorder.isTypeSupported(m));
+  const rec = new MediaRecorder(stream, {mimeType:mime, videoBitsPerSecond:16e6});
+  const chunks = [];
+  rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  rec.onstop = () => download(new Blob(chunks, {type:"video/webm"}), baseName() + ".webm");
+  const L = loopLen();
+  record = {rec, until: L ? L : 0};
+  if (L) { state.t = 0; setPlaying(true); }
+  rec.start(); $("bRec").classList.add("on"); $("bRec").textContent = "■ STOP";
+}
+function stopRec(){ if (!record) return; record.rec.stop(); record = null; $("bRec").classList.remove("on"); $("bRec").textContent = "● REC"; }
+
+// mouse (Shadertoy iMouse convention: pixels, y up; z/w sign = pressed / clicked)
+function mpos(e){ const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * cv.width, (1 - (e.clientY - r.top) / r.height) * cv.height]; }
+let drag = null;
+cv.addEventListener("pointerdown", e => {
+  cv.setPointerCapture(e.pointerId);
+  if (cam.orbit && cam.hooked) { drag = {x: e.clientX, y: e.clientY, pan: e.button === 2 || e.button === 1 || e.shiftKey}; e.preventDefault(); return; }
+  const [x, y] = mpos(e); state.mouse = [x, y, x, y]; state.mouseDown = true; state.clickFrame = true;
+});
+cv.addEventListener("pointermove", e => {
+  if (drag) {
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
+    drag.pan ? camPan(dx, dy) : camOrbit(dx, dy); return;
+  }
+  const [x, y] = mpos(e); state.hover = [x, y]; if (state.mouseDown) { state.mouse[0] = x; state.mouse[1] = y; }
+});
+cv.addEventListener("pointerup", () => { state.mouseDown = false; drag = null; });
+cv.addEventListener("contextmenu", e => { if (cam.orbit) e.preventDefault(); });
+cv.addEventListener("wheel", e => { if (!cam.orbit || !cam.hooked) return; e.preventDefault(); camZoom(Math.sign(e.deltaY) * Math.min(3, Math.abs(e.deltaY) / 60 || 1)); }, {passive:false});
+cv.addEventListener("dblclick", () => camReset());
+$("bOrbit").onclick = () => { if (!cam.hooked) return; cam.orbit = !cam.orbit; updateCamUI(); };
+$("bHome").onclick = $("bHome2").onclick = () => camReset();
+$("camUp").value = cam.upMode;
+$("camUp").onchange = e => { cam.upMode = e.target.value; store.set("camUp", cam.upMode); cam.base = null; camReset(false); };
+
+addEventListener("keydown", e => {
+  if (e.target.closest && e.target.closest("input,textarea,select")) { if (e.key === "Escape") e.target.blur(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key;
+  if (k === " ") { setPlaying(!state.playing); e.preventDefault(); }
+  else if (k === "ArrowRight" || k === "ArrowLeft") { setPlaying(false); state.t = Math.max(0, state.t + (k === "ArrowRight" ? 1 : -1) / 60); e.preventDefault(); }
+  else if (k === "PageDown" || k === "]") { step(1); e.preventDefault(); }
+  else if (k === "PageUp" || k === "[") { step(-1); e.preventDefault(); }
+  else if (k === "r" || k === "R") { state.t = 0; state.frame = 0; }
+  else if (k === "l" || k === "L") cycleUniform(uniforms.some(u => u.name === "uLightMode") ? "uLightMode" : uniforms.some(u => u.name === "uLightPreset") ? "uLightPreset" : "uLight");
+  else if (k === "c" || k === "C") cycleUniform(uniforms.some(u => u.name === "uCamMode") ? "uCamMode" : "uView");
+  else if (k === "o" || k === "O") toggleOpen();
+  else if (k === "s" || k === "S") wantShot = true;
+  else if (k === "v" || k === "V") camReset();
+  else if (k === "g" || k === "G") $("bOrbit").click();
+  else if (k === "e" || k === "E") { toggleEditor(); e.preventDefault(); }
+  else if (k === "f" || k === "F") $("bFull").click();
+  else if (k === "h" || k === "H") $("bSide").click();
+});
+
+/* ---------- uniforms for one draw (normal frame or camera probe) ---------- */
+function setFrameUniforms(W, H, dt, avgMs, L, probe){
+  gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  const t = state.t, d = new Date();
+  const mouseN = [ (state.hover ? state.hover[0] : W / 2) / W, (state.hover ? state.hover[1] : H / 2) / H ];
+  const camOn = !probe && camActive();
+  const M = camOn ? camMatrices() : null;
+  for (const u of uniforms) {
+    const n = u.name;
+    if (TIME_NAMES.includes(n)) setU(u, t);
+    else if (RES_NAMES.includes(n)) setU(u, compCount(u.type) === 3 ? [W, H, 1] : [W, H]);
+    else if (n === "iTimeDelta") setU(u, dt);
+    else if (n === "iFrameRate") setU(u, avgMs ? 1000 / avgMs : 60);
+    else if (n === "iFrame") setU(u, state.frame);
+    else if (n === "iDate") setU(u, [d.getFullYear(), d.getMonth(), d.getDate(), d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds() + d.getMilliseconds() / 1000]);
+    else if (n === "iMouse") { const m = state.mouse; setU(u, [m[0], m[1], state.mouseDown ? m[2] : -Math.abs(m[2]), state.clickFrame ? m[3] : -Math.abs(m[3])]); }
+    else if (n === "mouse") setU(u, mouseN);
+    else if (n === "u_mouse") setU(u, [mouseN[0] * W, mouseN[1] * H]);
+    else if (n === "iChannelTime") gl.uniform1fv(u.loc, [t, t, t, t]);
+    else if (n === "iChannelResolution") gl.uniform3fv(u.loc, chanSize.flatMap(s => [s[0], s[1], 1]));
+    else if (n === "_tsvAspect") setU(u, [W / H, 1]);
+    else if (n === "uLoop") setU(u, L ? 1 : 0);
+    else if (n === "_tsvCamOn") gl.uniform1i(u.loc, camOn ? 1 : 0);
+    else if (n === "_tsvProbe") gl.uniform1i(u.loc, probe ? 1 : 0);
+    else if (n === "_tsvProbePos") gl.uniform2f(u.loc, W / 2, H / 2);
+    else if (n === "_tsvProbeUp") gl.uniform1f(u.loc, H * 0.1);
+    else if (n === "_tsvCamR") gl.uniformMatrix3fv(u.loc, true, M ? M.R : [1,0,0, 0,1,0, 0,0,1]);
+    else if (n === "_tsvCamP") gl.uniform3fv(u.loc, M ? M.P : [0,0,0]);
+    else if (n === "_tsvCamT") gl.uniform3fv(u.loc, M ? M.T : [0,0,0]);
+    else if (n === "_tsvCamZ") gl.uniform1f(u.loc, M ? M.Z : 1);
+    else if (u.unit !== undefined) {
+      gl.activeTexture(gl.TEXTURE0 + u.unit);
+      if (u.type === gl.SAMPLER_3D) gl.bindTexture(gl.TEXTURE_3D, noise3D);
+      else if (u.type === gl.SAMPLER_CUBE) gl.bindTexture(gl.TEXTURE_CUBE_MAP, blackCube);
+      else { const ch = /^iChannel(\d)$/.exec(n); gl.bindTexture(gl.TEXTURE_2D, (ch && chanTex[+ch[1]]) || namedTex[n] || noiseTex); }
+    }
+    else if (n in state.values) setU(u, state.values[n]);
+    else setU(u, 0);
+  }
+}
+
+/* ---------- orbit camera ----------
+   The hook does  o' = P + T + R·((o − P)·Z),  d' = R·d  right after the shader builds its ray.
+   With the camera at default the hook is switched off: the shader runs exactly as written. */
+const v3 = {
+  add:(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]], sub:(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]], mul:(a,k)=>[a[0]*k,a[1]*k,a[2]*k],
+  dot:(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2], cross:(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],
+  len:a=>Math.hypot(a[0],a[1],a[2]), norm:a=>{const l=Math.hypot(a[0],a[1],a[2])||1; return [a[0]/l,a[1]/l,a[2]/l];}
+};
+function rotM(k, a){ // Rodrigues, row-major
+  const [x,y,z] = k, c = Math.cos(a), s = Math.sin(a), C = 1 - c;
+  return [c+x*x*C, x*y*C-z*s, x*z*C+y*s,  y*x*C+z*s, c+y*y*C, y*z*C-x*s,  z*x*C-y*s, z*y*C+x*s, c+z*z*C];
+}
+function mulM(A, B){ const R = new Array(9); for (let i=0;i<3;i++) for (let j=0;j<3;j++) R[i*3+j]=A[i*3]*B[j]+A[i*3+1]*B[3+j]+A[i*3+2]*B[6+j]; return R; }
+function mulMV(A, v){ return [A[0]*v[0]+A[1]*v[1]+A[2]*v[2], A[3]*v[0]+A[4]*v[1]+A[5]*v[2], A[6]*v[0]+A[7]*v[1]+A[8]*v[2]]; }
+function camActive(){ return !!(cam.base && (cam.yaw || cam.pitch || cam.zoom !== 1 || cam.T.some(x => x))); }
+function uniformsUseMouse(src){ return /\b(iMouse|u_mouse)\b/.test(stripComments(src)) || /uniform\s+vec2\s+mouse\b/.test(src); }
+let probeFB = null, probeTex = null;
+function probeCamera(){
+  // draw 3 pixels with the hook in "probe" mode: ray origin + direction at screen centre, direction a bit above centre
+  if (!prog || !cam.hooked) return null;
+  if (!gl.getExtension("EXT_color_buffer_float")) return null;
+  if (!probeFB) {
+    probeTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, probeTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 3, 1, 0, gl.RGBA, gl.FLOAT, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    probeFB = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, probeFB);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, probeTex, 0);
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, probeFB);
+  gl.viewport(0, 0, 3, 1);
+  setFrameUniforms(cv.width, cv.height, 0, 0, loopLen(), true);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  const px = new Float32Array(12);
+  gl.readPixels(0, 0, 3, 1, gl.RGBA, gl.FLOAT, px);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, cv.width, cv.height);
+  if (!(px[3] > 0) || px.some(x => !isFinite(x))) return null;
+  const o0 = [px[0], px[1], px[2]], f0 = v3.norm([px[4], px[5], px[6]]), fu = v3.norm([px[8], px[9], px[10]]);
+  if (!v3.len([px[4], px[5], px[6]])) return null;
+  return {o0, f0, fu};
+}
+function camBuild(pr){
+  const {o0, f0, fu} = pr;
+  let su = v3.sub(fu, v3.mul(f0, v3.dot(fu, f0)));
+  su = v3.len(su) > 1e-6 ? v3.norm(su) : [0,1,0];
+  // up axis: the world axis closest to (screen-up − 0.6·forward) — Y-up scenes and Z-up "table top" scenes both come out right
+  let U;
+  if (cam.upMode === "auto") {
+    const sc = v3.sub(su, v3.mul(f0, 0.6));
+    const i = [0,1,2].reduce((b, k) => Math.abs(sc[k]) > Math.abs(sc[b]) ? k : b, 1);
+    U = [0,0,0]; U[i] = Math.sign(sc[i]) || 1;
+  } else { U = {"+Y":[0,1,0], "+Z":[0,0,1], "+X":[1,0,0], "-Y":[0,-1,0], "-Z":[0,0,-1]}[cam.upMode]; }
+  // pivot: where the centre ray passes closest to the world origin (scenes are built around it); else a guess in front
+  const s = v3.dot(v3.mul(o0, -1), f0);
+  const near = v3.add(o0, v3.mul(f0, s));
+  const P = (s > 1e-3 && v3.len(near) < 0.6 * s) ? near : v3.add(o0, v3.mul(f0, Math.max(1, 0.5 * v3.len(o0))));
+  const v0 = v3.sub(o0, P);
+  let k = v3.cross(v0, U); k = v3.len(k) > 1e-6 ? v3.norm(k) : v3.norm(v3.cross(f0, su));
+  const el0 = Math.asin(Math.max(-1, Math.min(1, v3.dot(v3.norm(v0), U))));
+  const right = v3.norm(v3.cross(f0, su));
+  return {o0, f0, su, U, P, k, el0, dist: v3.len(v0), right};
+}
+function camMatrices(){
+  const b = cam.base;
+  const R = mulM(rotM(b.U, cam.yaw), rotM(b.k, cam.pitch));
+  return {R, P: b.P, T: cam.T, Z: cam.zoom};
+}
+function camEnsureBase(){
+  if (cam.base) return true;
+  if (!cam.hooked) return false;
+  const pr = probeCamera();
+  if (!pr) { flash("camera: probe failed — view stays fixed"); return false; }
+  cam.base = camBuild(pr);
+  updateCamUI();
+  return true;
+}
+function camReset(announce = true){
+  cam.yaw = cam.pitch = 0; cam.zoom = 1; cam.T = [0,0,0];
+  if (announce) flash("default view");
+  updateCamUI();
+}
+function camOrbit(dx, dy){
+  if (!camEnsureBase()) return;
+  const b = cam.base, lim = 85 * Math.PI / 180;
+  cam.yaw -= dx * 0.006;
+  cam.pitch = Math.max(-lim - b.el0, Math.min(lim - b.el0, cam.pitch + dy * 0.006));
+  updateCamUI();
+}
+function camPan(dx, dy){
+  if (!camEnsureBase()) return;
+  const b = cam.base, R = camMatrices().R;
+  const k = b.dist * cam.zoom * 1.6 / Math.max(200, cv.clientHeight);
+  const r = mulMV(R, b.right), u = mulMV(R, b.su);
+  cam.T = v3.add(cam.T, v3.add(v3.mul(r, -dx * k), v3.mul(u, dy * k)));
+  updateCamUI();
+}
+function camZoom(steps){
+  if (!camEnsureBase()) return;
+  cam.zoom = Math.max(0.05, Math.min(20, cam.zoom * Math.exp(steps * 0.12)));
+  updateCamUI();
+}
+function updateCamUI(){
+  const st = $("camStatus"); if (!st) return;
+  const on = camActive();
+  $("bOrbit").classList.toggle("on", cam.orbit);
+  $("bOrbit").disabled = !cam.hooked;
+  $("bHome").classList.toggle("on", on);
+  $("bHome").disabled = !on;
+  $("bHome2").disabled = !on;
+  $("camUp").disabled = !cam.hooked;
+  let t;
+  if (!prog) t = "—";
+  else if (cam.hooked) {
+    t = "free camera available (hooked: " + cam.hookInfo + ")\n";
+    t += on ? `orbit ${(-cam.yaw*180/Math.PI).toFixed(0)}°, ${(cam.pitch*180/Math.PI).toFixed(0)}°  zoom ${(1/cam.zoom).toFixed(2)}×` +
+              (cam.T.some(x => x) ? "  panned" : "") : "at default view";
+    if (cam.base) t += "\nup " + (cam.upMode === "auto" ? "auto → " : "") + ["X","Y","Z"][cam.base.U.findIndex(x => x)] +
+                     "  pivot " + cam.base.P.map(x => x.toFixed(2)).join(", ");
+    if (!cam.orbit) t += "\nmouse goes to the shader (it reads iMouse) — press Orbit to steer the camera";
+  } else if (cam.hookFailed) t = "fixed — the camera hook didn't compile here, shader runs as written";
+  else t = "fixed — no 3D camera ray found (2D study, or an unusual camera)";
+  st.textContent = t;
+}
+
+/* ---------- frame loop ---------- */
+function canvasSize(){
+  const st = $("stage"), W = st.clientWidth, H = st.clientHeight;
+  let w = W, h = H;
+  if (state.aspect !== "fill") {
+    const [a, b] = state.aspect.split(":").map(Number), r = a / b;
+    if (W / H > r) w = H * r; else h = W / r;
+  }
+  return [Math.max(16, Math.floor(w)), Math.max(16, Math.floor(h))];
+}
+function tick(now){
+  requestAnimationFrame(tick);
+  const dt = Math.min(0.1, (now - lastTick) / 1000); lastTick = now;
+  if (!gl || lost) return;
+  if (pending && parallelExt && gl.getProgramParameter(pending.pr, parallelExt.COMPLETION_STATUS_KHR)) finishCompile();
+  // throttle: never queue more than one frame ahead of the GPU (keeps the browser responsive on heavy shaders)
+  if (fence) {
+    const st = gl.clientWaitSync(fence, 0, 0);
+    if (st === gl.TIMEOUT_EXPIRED) return;
+    gl.deleteSync(fence); fence = null;
+  }
+  const L = loopLen();
+  if (state.playing) {
+    state.t += dt * state.speed;
+    if (L && state.t >= L) { state.t %= L; if (record && record.until) stopRec(); }
+  }
+  if (state.openAnim) {
+    const k = Math.min(1, (now - state.openAnim.t0) / 900), s = k * k * (3 - 2 * k);
+    state.values.uOpen = state.openAnim.from + (state.openAnim.to - state.openAnim.from) * s;
+    refreshControl("uOpen");
+    if (k >= 1) { state.openAnim = null; saveValues(); }
+  }
+  // size
+  const [cw, ch] = canvasSize();
+  cv.style.width = cw + "px"; cv.style.height = ch + "px";
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const W = Math.max(16, Math.round(cw * dpr * effScale)), H = Math.max(16, Math.round(ch * dpr * effScale));
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  // auto resolution from measured frame interval
+  if (lastDraw) {
+    state.ms.push(now - lastDraw); if (state.ms.length > 20) state.ms.shift();
+    if (state.autoRes && state.ms.length === 20 && !pending) {
+      const avg = state.ms.reduce((a, b) => a + b) / 20;
+      if (avg > 46 && effScale > 0.2) { effScale = Math.max(0.2, effScale * 0.82); state.ms = []; }
+      else if (avg < 22 && effScale < state.scale) { effScale = Math.min(state.scale, effScale * 1.12); state.ms = []; }
+    }
+  }
+  lastDraw = now;
+  $("scaleV").textContent = effScale.toFixed(2) + (effScale < state.scale - 0.01 ? " (auto)" : "");
+  // UI
+  $("scrub").max = L || Math.max(10, Math.ceil(state.t / 10) * 10);
+  $("scrub").value = state.t;
+  $("tLabel").textContent = state.t.toFixed(3) + " s" + (L ? " / " + L : "");
+  const avgMs = state.ms.length ? state.ms.reduce((a, b) => a + b) / state.ms.length : 0;
+  $("hud").textContent = (prog ? `${W}×${H}  ${avgMs ? (1000 / avgMs).toFixed(0) : "--"} fps  ${avgMs.toFixed(1)} ms` : "") +
+    (now - flashT < 1600 ? "\n" + flashMsg : "") + (record ? "\n● REC" : "");
+  if (!prog) { gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); return; }
+  if (camActive()) $("hud").textContent += "\ncamera moved — V: default view";
+
+  gl.viewport(0, 0, W, H);
+  setFrameUniforms(W, H, dt, avgMs, L, false);
+  state.clickFrame = false;
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  gl.flush();
+  state.frame++;
+  if (wantShot) { wantShot = false; cv.toBlob(b => b && download(b, baseName() + "_t" + t.toFixed(2) + ".png"), "image/png"); flash("PNG saved"); }
+}
+
+/* ---------- start ---------- */
+if (initGL()) {
+  renderTree();
+  if (DEMO.source) { cur = {name: DEMO.name + "  (built-in demo)", source: DEMO.source}; compileSource(cur.source, cur.name); }
+  else $("welcome").style.display = "flex";
+  requestAnimationFrame(tick);
+}
+</script>
+</body>
+</html>
