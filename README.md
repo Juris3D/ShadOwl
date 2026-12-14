@@ -38,6 +38,12 @@ in `animated/`.
 - **Stays responsive on heavy shaders:** never queues more than one frame on the GPU, and lowers the render
   resolution automatically when slower than ~22 fps.
 
+## On phones and tablets
+
+The online version works on phones: the panels slide in from the sides (☰ library, ⚙ controls), one finger orbits,
+two fingers pinch-zoom and pan, double-tap gives the default view. Folder browsing needs a desktop Chromium browser;
+on a phone, open single shader files with **Files…** or just enjoy the built-in demo.
+
 ## Keys
 
 | Key | Action |

@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.2 (2026-12-14): phones and tablets
+
+- **Narrow screens (≤ 820 px):** the library and controls become slide-out drawers over the picture, opened with
+  ☰ (left) and ⚙ (right), which stay pinned at the toolbar's ends; tap outside to close. Picking a shader closes the
+  library. The toolbar becomes one scrollable row with short labels.
+- Phones default to **Fill** frame instead of 4:3, so the shader uses the whole screen (change it under ⚙ → Render).
+- **Touch camera:** one finger orbits, two fingers pinch-zoom and pan, double-tap returns to the default view.
+- The info box no longer lists the viewer's own internal camera uniforms.
+
 ## v2.1 (2026-12-14): saving fixed
 
 - **PNG saving was broken in v2:** the file was never written, though the screen said "PNG saved" (a variable left
