@@ -32,7 +32,8 @@ in `animated/`.
 - **Live reload:** edit a file in your own editor; the picture updates on save. A built-in source panel (**E**)
   compiles with **Ctrl+Enter**; compile errors show real line numbers and jump to the line.
 - **3-second loops** for glsl-studies (their design), free-running time for everything else.
-- **PNG** snapshot (**S**), **WebM** recording (exactly one loop when looping).
+- **PNG** snapshot (**S**), **WebM** recording (exactly one loop when looping), each with a "Save as…" dialog that
+  remembers its folder (a plain download in browsers without one).
 - **Texture channels:** unbound `sampler2D` inputs get a noise texture; load your own image per channel.
 - **Stays responsive on heavy shaders:** never queues more than one frame on the GPU, and lowers the render
   resolution automatically when slower than ~22 fps.

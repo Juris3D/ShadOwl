@@ -85,7 +85,7 @@ a{color:var(--vfd)}
 <body>
 <div id="app">
   <aside id="side">
-    <div class="brand"><b>SHADOWL</b><span>Thunder shader viewer · v2</span></div>
+    <div class="brand"><b>SHADOWL</b><span>Thunder shader viewer · v2.1</span></div>
     <div class="pad row">
       <button id="bFolder" title="Open a folder (e.g. your glsl-studies clone). Live reload works.">Folder…</button>
       <button id="bFiles" title="Open one or more shader files">Files…</button>
@@ -181,7 +181,7 @@ a{color:var(--vfd)}
       <b>O</b>animate uOpen 0↔1<br><b>S</b>save PNG<br><b>E</b>source editor<br><b>F</b>fullscreen<br><b>H</b>hide panels<br>
       <b>Ctrl+Enter</b>compile editor
     </div>
-    <div class="hint" style="margin-top:14px;color:var(--dim)">ShadOwl v2 · <a href="https://github.com/Juris3D/ShadOwl" target="_blank" rel="noopener">github.com/Juris3D/ShadOwl</a></div>
+    <div class="hint" style="margin-top:14px;color:var(--dim)">ShadOwl v2.1 · <a href="https://github.com/Juris3D/ShadOwl" target="_blank" rel="noopener">github.com/Juris3D/ShadOwl</a></div>
   </aside>
 </div>
 <input id="fileIn" type="file" multiple accept=".glsl,.frag,.fs,.fsh,.glslf,.txt" hidden>
@@ -495,7 +495,7 @@ const state = {
 const cam = {yaw:0, pitch:0, zoom:1, T:[0,0,0], base:null, upMode: store.get("camUp", "auto"), hooked:false, orbit:false, hookInfo:"", hookFailed:false};
 let progName = "", prog = null, pending = null, uniforms = [], cur = null, curDecls = {}, curPrep = null, lastCompileMs = 0;
 let library = [], libIndex = -1, rootHandle = null, filter = "", collapsed = new Set(store.get("collapsed", []));
-let fence = null, lastDraw = 0, effScale = state.scale, record = null, wantShot = false, lastTick = performance.now();
+let fence = null, lastDraw = 0, effScale = state.scale, record = null, shotReq = null, lastTick = performance.now();
 
 function loopLen(){
   if (state.loopMode === "auto") return (curPrep && /\buTime\b/.test(cur ? cur.source : "")) ? 3 : 0;
@@ -1023,21 +1023,48 @@ $("scale").value = state.scale; $("autoRes").checked = state.autoRes;
 $("scale").oninput = e => { state.scale = +e.target.value; effScale = state.scale; store.set("scale", state.scale); };
 $("autoRes").onchange = e => { state.autoRes = e.target.checked; effScale = state.scale; store.set("autoRes", state.autoRes); };
 $("bResetU").onclick = () => { for (const u of uniforms) delete state.values[u.name]; saveValues(); buildControls(); };
-$("bShot").onclick = () => { wantShot = true; };
+$("bShot").onclick = () => saveShot();
 $("bFull").onclick = () => { document.fullscreenElement ? document.exitFullscreen() : $("stage").requestFullscreen(); };
 $("bSide").onclick = () => { $("app").classList.toggle("noside"); };
 $("bRec").onclick = () => record ? stopRec() : startRec();
 
 function baseName(){ return (cur ? cur.name.split("/").pop().replace(/\.[^.]+$/, "") : "shader"); }
-function download(blob, name){ const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
-function startRec(){
+function download(blob, name){
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+}
+// "Save as…" (Chromium: remembers the last folder per kind). Returns a file handle, null = use a plain download, "cancel".
+async function pickSave(kind, name, desc, mime, ext){
+  if (!window.showSaveFilePicker) return null;
+  try { return await showSaveFilePicker({id: "shadowl-" + kind, suggestedName: name, startIn: "pictures", types: [{description: desc, accept: {[mime]: [ext]}}]}); }
+  catch (e) { return e.name === "AbortError" ? "cancel" : null; }
+}
+async function writeOut(handle, blob, name, what){
+  if (!blob || !blob.size) { flash(what + " NOT saved: empty capture"); return; }
+  if (handle) {
+    try { const w = await handle.createWritable(); await w.write(blob); await w.close(); flash(what + " saved: " + handle.name); return; }
+    catch (e) { flash(what + " NOT saved: " + e.message); return; }
+  }
+  download(blob, name); flash(what + " sent to downloads: " + name);
+}
+async function saveShot(){
+  if (!prog) return;
+  const name = baseName() + "_t" + state.t.toFixed(2) + ".png";
+  const handle = await pickSave("shots", name, "PNG image", "image/png", ".png");
+  if (handle === "cancel") { flash("PNG not saved (cancelled)"); return; }
+  shotReq = {name, handle};          // captured right after the next frame is drawn
+}
+async function startRec(){
   if (!window.MediaRecorder) { flash("no MediaRecorder"); return; }
+  const name = baseName() + ".webm";
+  const handle = await pickSave("video", name, "WebM video", "video/webm", ".webm");
+  if (handle === "cancel") { flash("recording cancelled"); return; }
   const stream = cv.captureStream(60);
   const mime = ["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"].find(m => MediaRecorder.isTypeSupported(m));
   const rec = new MediaRecorder(stream, {mimeType:mime, videoBitsPerSecond:16e6});
   const chunks = [];
   rec.ondataavailable = e => e.data.size && chunks.push(e.data);
-  rec.onstop = () => download(new Blob(chunks, {type:"video/webm"}), baseName() + ".webm");
+  rec.onstop = () => writeOut(handle, new Blob(chunks, {type:"video/webm"}), name, "Video");
   const L = loopLen();
   record = {rec, until: L ? L : 0};
   if (L) { state.t = 0; setPlaying(true); }
@@ -1081,7 +1108,7 @@ addEventListener("keydown", e => {
   else if (k === "l" || k === "L") cycleUniform(uniforms.some(u => u.name === "uLightMode") ? "uLightMode" : uniforms.some(u => u.name === "uLightPreset") ? "uLightPreset" : "uLight");
   else if (k === "c" || k === "C") cycleUniform(uniforms.some(u => u.name === "uCamMode") ? "uCamMode" : "uView");
   else if (k === "o" || k === "O") toggleOpen();
-  else if (k === "s" || k === "S") wantShot = true;
+  else if (k === "s" || k === "S") saveShot();
   else if (k === "v" || k === "V") camReset();
   else if (k === "g" || k === "G") $("bOrbit").click();
   else if (k === "e" || k === "E") { toggleEditor(); e.preventDefault(); }
@@ -1323,7 +1350,7 @@ function tick(now){
   fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
   gl.flush();
   state.frame++;
-  if (wantShot) { wantShot = false; cv.toBlob(b => b && download(b, baseName() + "_t" + t.toFixed(2) + ".png"), "image/png"); flash("PNG saved"); }
+  if (shotReq) { const r = shotReq; shotReq = null; cv.toBlob(b => writeOut(r.handle, b, r.name, "PNG"), "image/png"); }
 }
 
 /* ---------- start ---------- */

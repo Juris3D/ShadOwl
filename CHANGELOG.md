@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.1 (2026-12-14): saving fixed
+
+- **PNG saving was broken in v2:** the file was never written, though the screen said "PNG saved" (a variable left
+  behind by the camera refactor made the naming step fail after the message). Fixed.
+- **PNG and REC now open a "Save as…" dialog** that remembers its folder (separately for pictures and videos).
+  Browsers without it fall back to a normal download.
+- The on-screen message reports what really happened: the saved file name, "sent to downloads", "cancelled" or the error.
+
 ## v2 (2026-12-14): free camera, ShadOwl name
 
 - **Free orbit camera** for 3D shaders: drag = orbit, right-drag / Shift-drag = pan, wheel = zoom.
